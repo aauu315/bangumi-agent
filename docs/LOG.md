@@ -1463,6 +1463,22 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 - `.venv\Scripts\pyright.exe` → `0 errors, 0 warnings, 0 informations`。
 - 未验证范围：尚未用真实 Bangumi 账号执行整部作品收藏的真实 `POST /v0/users/-/collections/{subject_id}` 写入；待用户在日常使用中按需实测。
 
+## S3-10
+
+日期：2026-11-28。类型：产出卡（助手实现与离线验收）。
+
+### 实际改动与产物
+- 修改 `src/bangumi_agent/api_client.py`：新增 `get_episode`、`get_user`、`get_user_character_collections`、`get_user_character_collection`、`get_user_person_collections`、`get_user_person_collection`、`get_index`、`get_index_subjects` 共 8 个中频只读函数。
+- 新增 `src/bangumi_agent/v0_actions.py`（纯标准库，已加入 Android 白名单）：建立 SQLite 独立表 `v0_action_plans`，实现 `V0ActionPreview`、`V0ActionStore`、`BangumiV0ActionWriter`、`V0ActionExecutionService`，覆盖角色/人物/目录收藏（6 个接口）及目录管理（5 个接口）。
+- 修改 `src/bangumi_agent/approval_mode.py`：将 `get_user`、`get_index`、`get_index_subjects` 及 `get_episode(include_summary=True)` 纳入提示注入外部不可信内容列表。
+- 修改 `src/bangumi_agent/mcp_server.py`、`agent/tool_registry.py`、`agent/events.py`：注册 11 个新 MCP 工具（总计 36 个；独立 Agent 不暴露 `execute_v0_action_plan`）。
+- 更新 `docs/tools.md`、`docs/v0-api-coverage.md`（中频 19/19 全部打 `✅`）、`docs/PLAN.md`、`PROJECT_STATUS.json`；新增 `tests/test_s3_10_mid_tools.py`，更新 `tests/test_mcp_tools.py`。
+
+### 验证命令与结果
+- `.venv\Scripts\python.exe -m unittest discover -s tests` → 229 项全部通过（含新增 `test_s3_10_mid_tools.py` 5 项，原有 224 项无回归）。
+- `.venv\Scripts\pyright.exe` → `0 errors, 0 warnings, 0 informations`。
+- 未验证范围：尚未用真实 Bangumi 账号执行目录创建/编辑或角色人物收藏的真实写入。
+
 ## S8-01
 
 ### 2026-11-05 · 私有 API 文档的初步调查（维护对话）
@@ -1477,6 +1493,11 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 - `PATCH /p1/collections/episodes/{episodeID}` 的 `batch` 字段说明是“看到当前章节”，即网页按钮对应的接口；S3-07 已用公开 API 的批量修改实现同样效果。
 
 ## 开发流水
+
+## 2026-11-28 · S3-10 完成（公开 v0 中频 19 项接口全覆盖）
+
+- 补齐公开 v0 中频全部 19 项接口（8 个只读函数：单章节/用户资料/用户角色与人物收藏/目录详情与条目；`v0_actions.py` 统一封装 11 个写入接口：角色/人物/目录收藏开关及目录新建/编辑/条目增删改，走预览→确认/信任模式闭环）；MCP 工具扩充至 36 个，公开 v0 高频 + 中频共 44/44 全部完成。
+- 229 项单元测试全部通过，pyright 0 报错；S3-10 done，下一步 S4-07。详见 S3-10 节。
 
 ## 2026-11-28 · S3-09 完成（公开 v0 高频工具与条目收藏修改）
 

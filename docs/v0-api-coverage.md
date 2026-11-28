@@ -34,29 +34,29 @@
 | ✅ | 人物 | `GET /v0/persons/{person_id}/subjects` | 人物参与作品 → `get_person_subjects` |
 | ✅ | 人物 | `GET /v0/persons/{person_id}/characters` | 人物配音/关联角色 → `get_person_characters` |
 
-## 二、中频使用（19 个：已接 0，未接 19）
+## 二、中频使用（19 个：已接 19，未接 0）
 
-| 状态 | 系列 | 接口 | 用途 |
+| 状态 | 系列 | 接口 | 用途 / 当前对应工具 |
 |---|---|---|---|
-| ⬜ | 章节 | `GET /v0/episodes/{episode_id}` | 按单个章节 ID 查详情 |
-| ⬜ | 用户 | `GET /v0/users/{username}` | 查看指定用户公开资料（顺带可扩展查他人公开收藏） |
-| ⬜ | 角色收藏 | `GET /v0/users/{username}/collections/-/characters` | 用户收藏的角色列表 |
-| ⬜ | 角色收藏 | `GET /v0/users/{username}/collections/-/characters/{character_id}` | 用户单个角色收藏状态 |
-| ⬜ | 角色收藏 | `POST /v0/characters/{character_id}/collect` | 收藏角色 |
-| ⬜ | 角色收藏 | `DELETE /v0/characters/{character_id}/collect` | 取消收藏角色 |
-| ⬜ | 人物收藏 | `GET /v0/users/{username}/collections/-/persons` | 用户收藏的人物列表 |
-| ⬜ | 人物收藏 | `GET /v0/users/{username}/collections/-/persons/{person_id}` | 用户单个人物收藏状态 |
-| ⬜ | 人物收藏 | `POST /v0/persons/{person_id}/collect` | 收藏人物 |
-| ⬜ | 人物收藏 | `DELETE /v0/persons/{person_id}/collect` | 取消收藏人物 |
-| ⬜ | 目录 | `GET /v0/indices/{index_id}` | 获取目录详情 |
-| ⬜ | 目录 | `GET /v0/indices/{index_id}/subjects` | 获取目录中的条目列表 |
-| ⬜ | 目录 | `POST /v0/indices` | 新建目录 |
-| ⬜ | 目录 | `PUT /v0/indices/{index_id}` | 编辑目录信息 |
-| ⬜ | 目录 | `POST /v0/indices/{index_id}/subjects` | 往目录添加条目 |
-| ⬜ | 目录 | `PUT /v0/indices/{index_id}/subjects/{subject_id}` | 修改目录中条目的说明/排序 |
-| ⬜ | 目录 | `DELETE /v0/indices/{index_id}/subjects/{subject_id}` | 从目录移除条目 |
-| ⬜ | 目录 | `POST /v0/indices/{index_id}/collect` | 收藏目录 |
-| ⬜ | 目录 | `DELETE /v0/indices/{index_id}/collect` | 取消收藏目录 |
+| ✅ | 章节 | `GET /v0/episodes/{episode_id}` | 按单个章节 ID 查详情 → `get_episode` |
+| ✅ | 用户 | `GET /v0/users/{username}` | 查看指定用户公开资料 → `get_user` |
+| ✅ | 角色收藏 | `GET /v0/users/{username}/collections/-/characters` | 用户收藏的角色列表 → `get_user_character_collections` |
+| ✅ | 角色收藏 | `GET /v0/users/{username}/collections/-/characters/{character_id}` | 用户单个角色收藏状态 → `get_user_character_collection` |
+| ✅ | 角色收藏 | `POST /v0/characters/{character_id}/collect` | 收藏角色 → `preview_entity_collect` + `execute_v0_action_plan` |
+| ✅ | 角色收藏 | `DELETE /v0/characters/{character_id}/collect` | 取消收藏角色 → `preview_entity_collect` + `execute_v0_action_plan` |
+| ✅ | 人物收藏 | `GET /v0/users/{username}/collections/-/persons` | 用户收藏的人物列表 → `get_user_person_collections` |
+| ✅ | 人物收藏 | `GET /v0/users/{username}/collections/-/persons/{person_id}` | 用户单个人物收藏状态 → `get_user_person_collection` |
+| ✅ | 人物收藏 | `POST /v0/persons/{person_id}/collect` | 收藏人物 → `preview_entity_collect` + `execute_v0_action_plan` |
+| ✅ | 人物收藏 | `DELETE /v0/persons/{person_id}/collect` | 取消收藏人物 → `preview_entity_collect` + `execute_v0_action_plan` |
+| ✅ | 目录 | `GET /v0/indices/{index_id}` | 获取目录详情 → `get_index` |
+| ✅ | 目录 | `GET /v0/indices/{index_id}/subjects` | 获取目录中的条目列表 → `get_index_subjects` |
+| ✅ | 目录 | `POST /v0/indices` | 新建目录 → `preview_index_change(create_index)` + `execute_v0_action_plan` |
+| ✅ | 目录 | `PUT /v0/indices/{index_id}` | 编辑目录信息 → `preview_index_change(edit_index)` + `execute_v0_action_plan` |
+| ✅ | 目录 | `POST /v0/indices/{index_id}/subjects` | 往目录添加条目 → `preview_index_change(add_subject)` + `execute_v0_action_plan` |
+| ✅ | 目录 | `PUT /v0/indices/{index_id}/subjects/{subject_id}` | 修改目录中条目的说明/排序 → `preview_index_change(edit_subject)` + `execute_v0_action_plan` |
+| ✅ | 目录 | `DELETE /v0/indices/{index_id}/subjects/{subject_id}` | 从目录移除条目 → `preview_index_change(remove_subject)` + `execute_v0_action_plan` |
+| ✅ | 目录 | `POST /v0/indices/{index_id}/collect` | 收藏目录 → `preview_entity_collect` + `execute_v0_action_plan` |
+| ✅ | 目录 | `DELETE /v0/indices/{index_id}/collect` | 取消收藏目录 → `preview_entity_collect` + `execute_v0_action_plan` |
 
 ## 三、低频使用（12 个：已接 0，未接 12，通常不必做 Agent 工具）
 

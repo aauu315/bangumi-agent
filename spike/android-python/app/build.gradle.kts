@@ -70,6 +70,7 @@ chaquopy {
                 "bangumi_agent/api_client.py",
                 "bangumi_agent/approval_mode.py",
                 "bangumi_agent/subject_collection.py",
+                "bangumi_agent/v0_actions.py",
                 // S4-01：工具循环和 Anthropic 格式转换层（只用标准库）；不含依赖 mcp 的 tool_registry.py。
                 "bangumi_agent/agent/__init__.py",
                 "bangumi_agent/agent/messages.py",

@@ -16,13 +16,16 @@ from .messages import ToolError, ToolSpec
 
 # Listed one by one so a new MCP tool is not handed to the model by accident.
 AGENT_TOOLS = (
-    "search_subjects", "get_subject", "browse_subjects", "get_episodes", "get_calendar",
+    "search_subjects", "get_subject", "browse_subjects", "get_episodes", "get_episode", "get_calendar",
     "get_subject_characters", "get_subject_persons", "get_subject_relations",
     "search_characters", "get_character", "get_character_subjects", "get_character_persons",
     "search_persons", "get_person", "get_person_subjects", "get_person_characters",
+    "get_user", "get_user_character_collections", "get_user_character_collection",
+    "get_user_person_collections", "get_user_person_collection",
+    "get_index", "get_index_subjects",
     "get_my_collections", "get_my_collection", "get_my_episode_states",
     "preview_episode_watched", "preview_watched_up_to", "preview_episode_change",
-    "preview_subject_collection",
+    "preview_subject_collection", "preview_entity_collect", "preview_index_change",
 )
 
 

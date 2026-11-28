@@ -3,7 +3,7 @@
 import json
 from datetime import datetime
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 BASE_URL = "https://api.bgm.tv"
@@ -559,4 +559,182 @@ def get_person_characters(person_id: int, limit: int = 20, offset: int = 0) -> d
         "url": f"https://bgm.tv/character/{row.get('id')}",
     } for row in _request_list(f"/v0/persons/{person_id}/characters")]
     return _window(rows, limit, offset, 50)
+
+
+def _username(value) -> str:
+    if not isinstance(value, str) or not value.strip() or "/" in value or "#" in value:
+        raise ValueError("username 必须是非空用户名，不能包含 / 或 #")
+    return value.strip()
+
+
+def get_episode(episode_id: int, include_summary: bool = False) -> dict:
+    """按单个章节 ID 查询详情（GET /v0/episodes/{episode_id}）。"""
+    _positive_id(episode_id, "episode_id")
+    item = _request_json(f"/v0/episodes/{episode_id}")
+    if item.get("id") != episode_id:
+        raise BangumiApiError("章节详情响应中的 ID 不符合预期")
+    out: dict = {
+        "episode_id": episode_id,
+        "subject_id": item.get("subject_id"),
+        "episode_type": item.get("type"),
+        "sort": item.get("sort"),
+        "ep": item.get("ep"),
+        "name": item.get("name"),
+        "name_cn": item.get("name_cn"),
+        "airdate": item.get("airdate"),
+        "duration": item.get("duration"),
+        "comment_count": item.get("comment"),
+        "url": f"https://bgm.tv/ep/{episode_id}",
+    }
+    if include_summary:
+        out["summary"] = item.get("desc")
+    return out
+
+
+def get_user(username: str) -> dict:
+    """查询指定用户的公开资料（GET /v0/users/{username}）。"""
+    name = _username(username)
+    item = _request_json(f"/v0/users/{quote(name, safe='')}")
+    if not isinstance(item.get("id"), int) or not isinstance(item.get("username"), str):
+        raise BangumiApiError("用户资料响应缺少 id 或 username")
+    return {
+        "id": item["id"],
+        "username": item["username"],
+        "nickname": item.get("nickname"),
+        "user_group": item.get("user_group"),
+        "sign": item.get("sign"),
+        "url": f"https://bgm.tv/user/{item['username']}",
+    }
+
+
+def get_user_character_collections(username: str, limit: int = 20, offset: int = 0) -> dict:
+    """查询指定用户公开收藏的角色列表（GET /v0/users/{username}/collections/-/characters）。"""
+    name = _username(username)
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError("limit 必须是 1 到 50 的整数")
+    if type(offset) is not int or offset < 0:
+        raise ValueError("offset 必须是非负整数")
+    result = _request_json(f"/v0/users/{quote(name, safe='')}/collections/-/characters")
+    data = result.get("data")
+    if not isinstance(data, list):
+        raise BangumiApiError("用户角色收藏响应缺少 data")
+    rows = [{
+        "character_id": row.get("id"),
+        "name": row.get("name"),
+        "type": row.get("type"),
+        "created_at": row.get("created_at"),
+        "url": f"https://bgm.tv/character/{row.get('id')}",
+    } for row in data if isinstance(row, dict)]
+    return _window(rows, limit, offset, 50)
+
+
+def get_user_character_collection(username: str, character_id: int) -> dict:
+    """查询指定用户对单个角色的公开收藏状态（GET /v0/users/{username}/collections/-/characters/{character_id}）。"""
+    name = _username(username)
+    _positive_id(character_id, "character_id")
+    row = _request_json(f"/v0/users/{quote(name, safe='')}/collections/-/characters/{character_id}")
+    return {
+        "character_id": row.get("id", character_id),
+        "name": row.get("name"),
+        "type": row.get("type"),
+        "created_at": row.get("created_at"),
+        "url": f"https://bgm.tv/character/{row.get('id', character_id)}",
+    }
+
+
+def get_user_person_collections(username: str, limit: int = 20, offset: int = 0) -> dict:
+    """查询指定用户公开收藏的人物列表（GET /v0/users/{username}/collections/-/persons）。"""
+    name = _username(username)
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError("limit 必须是 1 到 50 的整数")
+    if type(offset) is not int or offset < 0:
+        raise ValueError("offset 必须是非负整数")
+    result = _request_json(f"/v0/users/{quote(name, safe='')}/collections/-/persons")
+    data = result.get("data")
+    if not isinstance(data, list):
+        raise BangumiApiError("用户人物收藏响应缺少 data")
+    rows = [{
+        "person_id": row.get("id"),
+        "name": row.get("name"),
+        "type": row.get("type"),
+        "career": row.get("career") if isinstance(row.get("career"), list) else [],
+        "created_at": row.get("created_at"),
+        "url": f"https://bgm.tv/person/{row.get('id')}",
+    } for row in data if isinstance(row, dict)]
+    return _window(rows, limit, offset, 50)
+
+
+def get_user_person_collection(username: str, person_id: int) -> dict:
+    """查询指定用户对单个人物的公开收藏状态（GET /v0/users/{username}/collections/-/persons/{person_id}）。"""
+    name = _username(username)
+    _positive_id(person_id, "person_id")
+    row = _request_json(f"/v0/users/{quote(name, safe='')}/collections/-/persons/{person_id}")
+    return {
+        "person_id": row.get("id", person_id),
+        "name": row.get("name"),
+        "type": row.get("type"),
+        "career": row.get("career") if isinstance(row.get("career"), list) else [],
+        "created_at": row.get("created_at"),
+        "url": f"https://bgm.tv/person/{row.get('id', person_id)}",
+    }
+
+
+def get_index(index_id: int) -> dict:
+    """按目录 ID 查询目录详情（GET /v0/indices/{index_id}）。"""
+    _positive_id(index_id, "index_id")
+    item = _request_json(f"/v0/indices/{index_id}")
+    if item.get("id") != index_id:
+        raise BangumiApiError("目录详情响应中的 ID 不符合预期")
+    raw_creator = item.get("creator")
+    creator: dict = raw_creator if isinstance(raw_creator, dict) else {}
+    return {
+        "index_id": index_id,
+        "title": item.get("title"),
+        "desc": item.get("desc"),
+        "total": item.get("total"),
+        "creator": {"username": creator.get("username"), "nickname": creator.get("nickname")} if creator else None,
+        "created_at": item.get("created_at"),
+        "updated_at": item.get("updated_at"),
+        "url": f"https://bgm.tv/index/{index_id}",
+    }
+
+
+def get_index_subjects(
+    index_id: int,
+    subject_type: int | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> dict:
+    """查询目录中包含的条目列表（GET /v0/indices/{index_id}/subjects）。"""
+    _positive_id(index_id, "index_id")
+    if subject_type is not None and (type(subject_type) is not int or subject_type not in (1, 2, 3, 4, 6)):
+        raise ValueError("subject_type 必须是 1书籍、2动画、3音乐、4游戏、6三次元之一")
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError("limit 必须是 1 到 50 的整数")
+    if type(offset) is not int or offset < 0:
+        raise ValueError("offset 必须是非负整数")
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if subject_type is not None:
+        params["type"] = subject_type
+    result = _request_json(f"/v0/indices/{index_id}/subjects?" + urlencode(params))
+    data = result.get("data")
+    total = result.get("total")
+    if not isinstance(data, list) or type(total) is not int:
+        raise BangumiApiError("目录条目响应缺少 data 或 total")
+    rows = [{
+        "subject_id": row.get("id"),
+        "type": row.get("type"),
+        "name": row.get("name"),
+        "comment": row.get("comment"),
+        "date": row.get("date"),
+        "url": f"https://bgm.tv/subject/{row.get('id')}",
+    } for row in data if isinstance(row, dict)]
+    next_offset = offset + len(rows)
+    return {
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "next_offset": next_offset if next_offset < total else None,
+        "data": rows,
+    }
 

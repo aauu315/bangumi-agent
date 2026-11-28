@@ -30,6 +30,9 @@ UNTRUSTED_ALWAYS_TOOLS: frozenset[str] = frozenset({
     "get_character",
     "search_persons",
     "get_person",
+    "get_user",
+    "get_index",
+    "get_index_subjects",
 })
 UNTRUSTED_TOOL_PREFIXES: tuple[str, ...] = (
     "get_blog",
@@ -67,7 +70,7 @@ def is_untrusted_content_tool(tool_name: str, arguments: dict[str, Any] | None =
     if any(tool_name.startswith(prefix) for prefix in UNTRUSTED_TOOL_PREFIXES):
         return True
     args = arguments or {}
-    if tool_name == "get_episodes" and bool(args.get("include_summary")):
+    if tool_name in ("get_episodes", "get_episode") and bool(args.get("include_summary")):
         return True
     return False
 

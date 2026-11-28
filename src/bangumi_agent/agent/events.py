@@ -45,6 +45,7 @@ TOOL_LABELS = {
     "get_subject": "查看条目详情",
     "browse_subjects": "按条件浏览条目",
     "get_episodes": "查看章节列表",
+    "get_episode": "查看单集详情",
     "get_calendar": "查看每日放送",
     "get_subject_characters": "查看角色",
     "get_subject_persons": "查看制作人员",
@@ -57,6 +58,13 @@ TOOL_LABELS = {
     "get_person": "查看人物详情",
     "get_person_subjects": "查看人物参与作品",
     "get_person_characters": "查看人物配音角色",
+    "get_user": "查看用户公开资料",
+    "get_user_character_collections": "查看用户收藏的角色",
+    "get_user_character_collection": "查看用户角色收藏状态",
+    "get_user_person_collections": "查看用户收藏的人物",
+    "get_user_person_collection": "查看用户人物收藏状态",
+    "get_index": "查看目录详情",
+    "get_index_subjects": "查看目录条目列表",
     "get_my_collections": "查看我的收藏",
     "get_my_collection": "查看我对这部作品的收藏",
     "get_my_episode_states": "查看我的观看进度",
@@ -64,6 +72,8 @@ TOOL_LABELS = {
     "preview_watched_up_to": "准备标记看到第几集（要你确认后才会修改）",
     "preview_episode_change": "准备修改章节状态（要你确认后才会修改）",
     "preview_subject_collection": "准备修改整部作品收藏（要你确认后才会修改）",
+    "preview_entity_collect": "准备收藏或取消收藏对象（要你确认后才会修改）",
+    "preview_index_change": "准备修改目录（要你确认后才会修改）",
 }
 
 PLAN_STATUS_TEXT = {

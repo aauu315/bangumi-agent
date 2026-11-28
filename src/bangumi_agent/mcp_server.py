@@ -609,5 +609,206 @@ def execute_subject_collection_plan(
                 "write_attempted": True, "approval_mode": mode}
 
 
+def _v0_action_preview():
+    from pathlib import Path
+    from .v0_actions import V0ActionPreview, V0ActionStore
+
+    root = Path(__file__).resolve().parents[2]
+    return V0ActionPreview(_account_client(), V0ActionStore(root / "state/progress.sqlite3"))
+
+
+def _v0_action_execution_service():
+    from pathlib import Path
+    from .account_client import AccountClient
+    from .settings import Settings
+    from .v0_actions import BangumiV0ActionWriter, V0ActionExecutionService, V0ActionStore
+
+    root = Path(__file__).resolve().parents[2]
+    settings = Settings.from_token_file(root / ".secrets/bangumi-token.txt")
+    return V0ActionExecutionService(
+        AccountClient(settings),
+        V0ActionStore(root / "state/progress.sqlite3"),
+        BangumiV0ActionWriter(settings),
+    )
+
+
+def _ask_user_v0_action(plan_id: str, ctx: Context) -> Elicit[EpisodeApproval] | EpisodeApproval:
+    from .approval_mode import decide_approval
+    from .v0_actions import v0_action_approval_message
+
+    with _safe_tool_errors():
+        plan = _v0_action_execution_service().plan_for_approval(plan_id)
+    decision = decide_approval(plan["operation_kind"], _approval_mode())
+    if decision.decision == "allow":
+        return EpisodeApproval(confirm=True)
+    if decision.decision == "deny":
+        raise ToolError(decision.reason)
+    capabilities = ctx.client_capabilities
+    popup = capabilities.elicitation if capabilities else None
+    if popup is None or (popup.form is None and popup.url is not None):
+        raise ToolError(NO_POPUP)
+    return Elicit(v0_action_approval_message(plan), EpisodeApproval)
+
+
+Username = Annotated[str, Field(description="Bangumi 用户名（主页链接中的用户名），不能含 / 或 #")]
+IndexId = Annotated[int, Field(description="目录 ID", gt=0)]
+
+
+@mcp.tool()
+def get_episode(
+    episode_id: Annotated[int, Field(description="章节 ID，来自 get_episodes", gt=0)],
+    include_summary: Annotated[bool, Field(description="是否返回单集简介；问剧情时才打开")] = False,
+) -> dict:
+    """按单个章节 ID 查询章节详情，用于已知 episode_id 时直接查单集信息。
+
+    返回 episode_id、subject_id、episode_type、sort、ep、name、name_cn、airdate、duration、comment_count 和 url；
+    include_summary=true 时附加 summary。本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_episode, episode_id, include_summary)
+
+
+@mcp.tool()
+def get_user(username: Username) -> dict:
+    """查询指定 Bangumi 用户的公开主页资料。
+
+    返回 id、username、nickname、user_group、sign 和 url。本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_user, username)
+
+
+@mcp.tool()
+def get_user_character_collections(
+    username: Username,
+    limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
+    offset: Offset = 0,
+) -> dict:
+    """查询指定用户公开收藏的角色列表。
+
+    返回 total、next_offset 和 data（character_id、name、type、created_at、url）。本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_user_character_collections, username, limit, offset)
+
+
+@mcp.tool()
+def get_user_character_collection(username: Username, character_id: CharacterId) -> dict:
+    """查询指定用户是否公开收藏了某个角色。
+
+    返回 character_id、name、type、created_at 和 url；未收藏时返回 404 工具错误。本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_user_character_collection, username, character_id)
+
+
+@mcp.tool()
+def get_user_person_collections(
+    username: Username,
+    limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
+    offset: Offset = 0,
+) -> dict:
+    """查询指定用户公开收藏的人物（声优/制作人/公司）列表。
+
+    返回 total、next_offset 和 data（person_id、name、type、career、created_at、url）。本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_user_person_collections, username, limit, offset)
+
+
+@mcp.tool()
+def get_user_person_collection(username: Username, person_id: PersonId) -> dict:
+    """查询指定用户是否公开收藏了某个人物。
+
+    返回 person_id、name、type、career、created_at 和 url；未收藏时返回 404 工具错误。本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_user_person_collection, username, person_id)
+
+
+@mcp.tool()
+def get_index(index_id: IndexId) -> dict:
+    """按目录 ID 查询公开目录详情。
+
+    返回 index_id、title、desc、total、creator、created_at、updated_at 和 url。本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_index, index_id)
+
+
+@mcp.tool()
+def get_index_subjects(
+    index_id: IndexId,
+    subject_type: Annotated[int | None, Field(description="按条目类型筛选：1书籍、2动画、3音乐、4游戏、6三次元；不传为全部")] = None,
+    limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
+    offset: Offset = 0,
+) -> dict:
+    """查询指定目录中包含的条目列表及目录评价。
+
+    返回 total、next_offset 和 data（subject_id、type、name、comment、date、url）。本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_index_subjects, index_id, subject_type, limit, offset)
+
+
+@mcp.tool()
+def preview_entity_collect(
+    entity_type: Annotated[str, Field(description="对象类型：character（角色）、person（人物）或 index（目录）")],
+    entity_id: Annotated[int, Field(description="对应的角色 ID、人物 ID 或目录 ID", gt=0)],
+    collect: Annotated[bool, Field(description="true 表示收藏，false 表示取消收藏")],
+) -> dict:
+    """创建收藏或取消收藏角色、人物、目录的本地预览草稿。
+
+    只写本地 SQLite，不修改 Bangumi；执行请调用 execute_v0_action_plan。
+    """
+    with _safe_tool_errors():
+        plan = _v0_action_preview().create_entity_collect(entity_type, entity_id, collect)
+        return {**plan, "remote_write_performed": False, "snapshot_only": True}
+
+
+@mcp.tool()
+def preview_index_change(
+    action: Annotated[str, Field(description="目录操作：create_index（新建）、edit_index（编辑）、add_subject（加条目）、edit_subject（改条目评价/排序）、remove_subject（移除条目）")],
+    index_id: Annotated[int | None, Field(description="目录 ID（除 create_index 外必填）", gt=0)] = None,
+    title: Annotated[str | None, Field(description="目录标题（create_index / edit_index 用）")] = None,
+    description: Annotated[str | None, Field(description="目录简介（create_index / edit_index 用）")] = None,
+    subject_id: Annotated[int | None, Field(description="条目 ID（add_subject / edit_subject / remove_subject 必填）", gt=0)] = None,
+    sort: Annotated[int | None, Field(description="目录内排序权重，越小越靠前（add_subject / edit_subject 可选）", ge=0)] = None,
+    comment: Annotated[str | None, Field(description="目录内条目评价（add_subject / edit_subject 可选）")] = None,
+) -> dict:
+    """创建新建/编辑目录或增删改目录条目的本地预览草稿。
+
+    只写本地 SQLite，不修改 Bangumi；执行请调用 execute_v0_action_plan。
+    """
+    with _safe_tool_errors():
+        plan = _v0_action_preview().create_index_change(
+            action,
+            index_id=index_id,
+            title=title,
+            description=description,
+            subject_id=subject_id,
+            sort=sort,
+            comment=comment,
+        )
+        return {**plan, "remote_write_performed": False, "snapshot_only": True}
+
+
+@mcp.tool()
+def execute_v0_action_plan(
+    plan_id: Annotated[str, Field(description="计划 ID，来自 preview_entity_collect 或 preview_index_change")],
+    answer: Annotated[ElicitationResult[EpisodeApproval], Resolve(_ask_user_v0_action)],
+) -> dict:
+    """请用户确认并执行一份角色/人物/目录收藏或目录管理草稿。
+
+    默认模式下会让客户端弹窗显示具体操作，只有用户本人确认才会写入 Bangumi；
+    若用户已在本地设置开启信任模式，会跳过弹窗直接执行，但仍保留过期与单次消费保护。
+    """
+    from .approval_mode import decide_approval
+
+    mode = _approval_mode()
+    if not (isinstance(answer, AcceptedElicitation) and answer.data.confirm):
+        return {"plan_id": plan_id, "popup_result": answer.action, "write_attempted": False, "approval_mode": mode}
+    with _safe_tool_errors():
+        svc = _v0_action_execution_service()
+        plan_info = svc.plan_for_approval(plan_id)
+        popup_result = ("skipped_trust_mode"
+                        if decide_approval(plan_info["operation_kind"], mode).decision == "allow"
+                        else "accept")
+        return {**svc.approve_and_execute(plan_id), "popup_result": popup_result,
+                "write_attempted": True, "approval_mode": mode}
+
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")
