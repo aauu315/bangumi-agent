@@ -10,20 +10,20 @@
     "日志、小组等核心业务尚无实现卡，先由 S8-01 调查并产出覆盖矩阵，再拆卡。",
     "网站内部 API 的 Cookie 会话和网页适配尚未调查。"
   ],
-  "current_stage": "S4",
-  "current_task": "S4-07",
+  "current_stage": "S5",
+  "current_task": "S5-01",
   "next_task": "S5-01",
-  "next_action": "S4-07 离线实现与测试已完成（verify），经用户同意后运行 2 例真实 DeepSeek 压缩评测即可标 done；主线可直接推进 S5-01（APK 首次使用引导与本地密钥存储）。",
-  "implementation_baseline": "已实现：公开 v0 高频 25 项 + 中频 19 项接口全覆盖（共 36 个带标准 ToolAnnotations 的 MCP 工具：条目搜索/详情含标签/按条件浏览、章节列表与单集详情、角色与人物搜索详情含中文名及关联、公开用户资料与角色人物收藏、目录浏览与管理、每日放送、本人收藏与进度读写、整部作品收藏修改、角色/人物/目录跨类型合并收藏），全部写入均走可读双语预览→确认（命令行/MCP 合并单弹窗+互斥锁或本地信任模式+提示注入降级）→执行闭环；Android 实验 APK（Chaquopy 共享 Python）；Agent 内部消息类型、工具循环、工具执行层、Anthropic 格式转换层、事件、会话层（取消、用户确认、信任模式、上下文压缩与限额兜底）与 20 例冻结评测 + 2 例压缩评测。未实现：OpenAI 格式转换层（S4-05）、产品化手机界面（S5）、FastAPI（S6）、LangGraph（S4-04）。",
-  "last_update_summary": "2026-11-28 S4-07 离线部分完成（236 项测试全过、pyright 0 报错，待授权跑 2 例真实 DeepSeek 压缩评测收卡）；preview 工具已改为 readOnlyHint=True；下一步可跑真实压缩评测或直接进 S5-01。",
+  "next_action": "开工 S5-01（APK 首次使用引导与本地秘密）：实现 Android Keystore 加密凭据存储、首次使用引导页、预设提供商与连接检测、信任模式开关及错误行动提示。",
+  "implementation_baseline": "已实现：公开 v0 高频 25 项 + 中频 19 项接口全覆盖（共 36 个带标准 ToolAnnotations 的 MCP 工具：条目搜索/详情含标签/按条件浏览、章节列表与单集详情、角色与人物搜索详情含中文名及关联、公开用户资料与角色人物收藏、目录浏览与管理、每日放送、本人收藏与进度读写、整部作品收藏修改、角色/人物/目录跨类型合并收藏），全部写入均走可读双语预览→确认（命令行/MCP 合并单弹窗+互斥锁或本地信任模式+提示注入降级）→执行闭环；Android 实验 APK（Chaquopy 共享 Python）；Agent 内部消息类型、工具循环、工具执行层、Anthropic 格式转换层、事件、会话层（取消、用户确认、信任模式、上下文压缩与限额兜底）与 20 例冻结评测 + 2 例真实 DeepSeek 压缩评测（2/2 通过）。未实现：产品化手机界面（S5）、OpenAI 格式转换层（S4-05）、FastAPI（S6）、LangGraph（S4-04）。",
+  "last_update_summary": "2026-11-28 S4-07 整卡验收完成（真实 DeepSeek 压缩评测 2/2 通过，各触发 1 次压缩、模拟写入 0）；桌面端核心前置全部收官，正式进入 S5-01 本地 APK。",
   "next_session": {
-    "goal": "完成 S4-07 真实模型验证并开工 S5-01 本地 APK 引导与秘密存储",
-    "timebox": "见 PLAN S4-07 / S5-01 卡",
+    "goal": "S5-01 APK 首次使用引导与本地秘密",
+    "timebox": "见 PLAN S5-01 卡",
     "steps": [
-      "经用户同意运行 scripts/agent_eval.py --compression-suite --deepseek 验收 S4-07",
-      "开工 S5-01：Android Keystore 加密凭据存储、首次引导与连接检测页"
+      "检查 spike/android-python 现有 Kotlin/Compose 与 Python 桥接代码",
+      "实现 Android Keystore 加密存储（模型 Key 与 Bangumi Token，可删除/替换，不进日志/普通备份）、设置与引导页及连接检测"
     ],
-    "stop_when": "按 PLAN S4-07 / S5-01 通过标准。"
+    "stop_when": "按 PLAN S5-01 通过标准。"
   },
   "known_blockers": [],
   "future_requirements": [
@@ -302,7 +302,7 @@
     },
     {
       "id": "S4-07",
-      "status": "verify",
+      "status": "done",
       "evidence": [
         "docs/LOG.md#s4-07",
         "tests/test_context_compression.py",

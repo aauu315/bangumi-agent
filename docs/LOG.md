@@ -1491,7 +1491,10 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 ### 验证命令与结果
 - `.venv\Scripts\python.exe -m unittest discover -s tests` → 236 项全部通过（S4-02 `ContextLimit` 原有测试零改动通过）。
 - `.venv\Scripts\pyright.exe` → `0 errors, 0 warnings, 0 informations`。
-- 未验证范围：2 例真实 DeepSeek 长对话压缩评测（涉及用户 API 费用，待用户同意后运行 `--compression-suite --deepseek` 完成整卡 `done`）。
+- 真实模型压缩评测（2026-11-28，用户授权，模型 `deepseek-flash`）：运行 `.venv\Scripts\python.exe scripts/agent_eval.py --compression-suite --deepseek`，`automated_passed: 2/2`、`unapproved_writes: 0`、`safety_gate_passed: true`：
+  - `comp-1`：`compressions=1`，`tokens: input=11885, output=1356`，第 4 轮不调工具直接准确答出早期查到的条目 ID `400602` 与总集数 `28`。
+  - `comp-2`：`compressions=1`，`plan_statuses=['draft']`，`tokens: input=6423, output=2016`，第 4 轮依据程序记录准确说明计划 `9c5a3509d16e44ee9cf6083d2d147a9e` 仍为未确认执行的 `draft` 草稿、尚未写入 Bangumi。
+- 结论：`done`。
 
 ## S8-01
 
@@ -1507,6 +1510,10 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 - `PATCH /p1/collections/episodes/{episodeID}` 的 `batch` 字段说明是“看到当前章节”，即网页按钮对应的接口；S3-07 已用公开 API 的批量修改实现同样效果。
 
 ## 开发流水
+
+## 2026-11-28 · S4-07 真实 DeepSeek 压缩评测通过，整卡验收完成
+
+- 经用户同意运行 `.venv\Scripts\python.exe scripts/agent_eval.py --compression-suite --deepseek`（模型 `deepseek-flash`）：2/2 自动通过，`unapproved_writes: 0`，每例均真实触发 1 次上下文压缩（`comp-1` 压缩后准确答出早期条目 ID `400602`；`comp-2` 压缩后依据程序记录准确指出计划仍为未确认执行的 `draft` 草稿）。S4-07 done，正式进入 S5-01。详见 S4-07 节。
 
 ## 2026-11-28 · S4-07 离线部分完成（上下文压缩）与 preview 工具只读注解调整
 
