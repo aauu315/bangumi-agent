@@ -35,6 +35,14 @@ class McpToolsTest(unittest.TestCase):
             async with Client(mcp) as client:
                 tools = (await client.list_tools()).tools
                 self.assertEqual({tool.name for tool in tools}, EXPECTED_TOOLS)
+                for tool in tools:
+                    self.assertIsNotNone(tool.annotations, tool.name)
+                    assert tool.annotations is not None
+                    self.assertFalse(tool.annotations.destructive_hint, tool.name)
+                    if tool.name.startswith(("preview_", "execute_")):
+                        self.assertFalse(tool.annotations.read_only_hint, tool.name)
+                    else:
+                        self.assertTrue(tool.annotations.read_only_hint, tool.name)
                 search_schema = next(tool.input_schema for tool in tools if tool.name == "search_subjects")#next: find the first suitable result
                 self.assertIn("keyword", search_schema["required"])
 
@@ -107,6 +115,14 @@ class McpToolsTest(unittest.TestCase):
             async with Client(server) as client:
                 tools = (await client.list_tools()).tools
                 self.assertEqual({tool.name for tool in tools}, EXPECTED_TOOLS)
+                for tool in tools:
+                    self.assertIsNotNone(tool.annotations, tool.name)
+                    assert tool.annotations is not None
+                    self.assertFalse(tool.annotations.destructive_hint, tool.name)
+                    if tool.name.startswith(("preview_", "execute_")):
+                        self.assertFalse(tool.annotations.read_only_hint, tool.name)
+                    else:
+                        self.assertTrue(tool.annotations.read_only_hint, tool.name)
                 result = await client.call_tool("get_subject", {"subject_id": 0})
                 self.assertTrue(result.is_error)
 

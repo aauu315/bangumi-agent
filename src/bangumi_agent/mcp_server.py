@@ -8,11 +8,31 @@ from typing import Annotated
 from mcp.server import MCPServer
 from mcp.server.mcpserver import AcceptedElicitation, Context, Elicit, ElicitationResult, Resolve
 from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
 from bangumi_agent import api_client
 
 mcp = MCPServer("Bangumi Agent")
+
+READ_ONLY_TOOL = ToolAnnotations(
+    read_only_hint=True,
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=True,
+)
+PREVIEW_TOOL = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=False,
+    open_world_hint=True,
+)
+EXECUTE_TOOL = ToolAnnotations(
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=True,
+)
 
 # Parameters several tools share. These descriptions reach the model through the tool schema.
 SubjectId = Annotated[int, Field(description="条目ID，来自搜索结果或条目链接；不是章节ID，也不是第几集", gt=0)]
@@ -21,7 +41,7 @@ EpisodeType = Annotated[int | None, Field(
     description="章节种类：0本篇、1特别篇、2 OP、3 ED、4预告宣传、5 MAD、6其他；null表示全部", ge=0, le=6)]
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def search_subjects(
     keyword: Annotated[str, Field(description="搜索关键词，不能是空白")],
     limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=20)] = 10,
@@ -42,7 +62,7 @@ def search_subjects(
         raise ToolError(str(exc)) from exc
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_subject(subject_id: SubjectId) -> dict:
     """按 Bangumi 条目 ID 查询公开详情。
 
@@ -60,7 +80,7 @@ def get_subject(subject_id: SubjectId) -> dict:
         raise ToolError(str(exc)) from exc
 
 
-@mcp.tool()
+@mcp.tool(annotations=PREVIEW_TOOL)
 def preview_episode_watched(
     subject_id: SubjectId,
     episode_id: Annotated[int, Field(description="章节ID，来自get_episodes；不是第几集", gt=0)],
@@ -94,7 +114,7 @@ def preview_episode_watched(
         raise ToolError("预览失败；已隐藏原始异常，请运行离线测试检查") from None
 
 
-@mcp.tool()
+@mcp.tool(annotations=PREVIEW_TOOL)
 def preview_watched_up_to(
     subject_id: SubjectId,
     episode_id: Annotated[int, Field(description="用户看到的那一集的章节ID，来自get_episodes；不是第几集", gt=0)],
@@ -112,7 +132,7 @@ def preview_watched_up_to(
         return {**plan, "remote_write_performed": False, "snapshot_only": True}
 
 
-@mcp.tool()
+@mcp.tool(annotations=PREVIEW_TOOL)
 def preview_episode_change(
     subject_id: SubjectId,
     episode_ids: Annotated[list[int], Field(
@@ -231,7 +251,7 @@ def _ask_user(plan_id: str, ctx: Context) -> Elicit[EpisodeApproval] | EpisodeAp
     return Elicit(approval_message(plan), EpisodeApproval)
 
 
-@mcp.tool()
+@mcp.tool(annotations=EXECUTE_TOOL)
 def execute_episode_plan(
     plan_id: Annotated[str, Field(description="计划ID，来自preview_episode_watched")],
     answer: Annotated[ElicitationResult[EpisodeApproval], Resolve(_ask_user)],
@@ -286,7 +306,7 @@ def _account_client():
     return AccountClient(Settings.from_token_file(root / ".secrets/bangumi-token.txt"))
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_episodes(
     subject_id: SubjectId,
     limit: Annotated[int, Field(description="本次最多返回多少集", ge=1, le=40)] = 40,
@@ -304,7 +324,7 @@ def get_episodes(
     return _public_read(api_client.list_episodes, subject_id, limit, offset, episode_type, include_summary)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_calendar(
     weekday: Annotated[int | None, Field(description="1星期一～7星期日；不传表示今天（按本机日期）", ge=1, le=7)] = None,
 ) -> dict:
@@ -319,7 +339,7 @@ def get_calendar(
     return _public_read(api_client.get_calendar, weekday)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_subject_characters(
     subject_id: SubjectId,
     limit: Annotated[int, Field(description="本次最多返回多少个角色", ge=1, le=50)] = 20,
@@ -334,7 +354,7 @@ def get_subject_characters(
     return _public_read(api_client.get_subject_characters, subject_id, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_subject_persons(
     subject_id: SubjectId,
     relation: Annotated[str | None, Field(description="职位关键词，按包含匹配，例如“导演”“脚本”“动画制作”")] = None,
@@ -350,7 +370,7 @@ def get_subject_persons(
     return _public_read(api_client.get_subject_persons, subject_id, relation, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_subject_relations(subject_id: SubjectId) -> dict:
     """查询与条目相关联的其他条目，用于“有没有续作”“前传是哪部”“原作是什么”。
 
@@ -360,7 +380,7 @@ def get_subject_relations(subject_id: SubjectId) -> dict:
     return _public_read(api_client.get_subject_relations, subject_id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_my_collections(
     collection_type: Annotated[int, Field(description="收藏状态：1想看、2看过、3在看、4搁置、5抛弃", ge=1, le=5)] = 3,
     subject_type: Annotated[int, Field(description="条目类型：1书籍、2动画、3音乐、4游戏、6三次元")] = 2,
@@ -378,7 +398,7 @@ def get_my_collections(
                                                     include_comment)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_my_collection(subject_id: SubjectId) -> dict:
     """查询当前Token本人对某一部作品的收藏记录，用于“这部我收藏了吗”“我给这部写过短评吗”“我给这部打了几分”“这部一共标了几集”。
 
@@ -391,7 +411,7 @@ def get_my_collection(subject_id: SubjectId) -> dict:
         return _account_client().get_my_collection(subject_id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_my_episode_states(
     subject_id: SubjectId,
     limit: Annotated[int, Field(description="本次最多返回多少集", ge=1, le=50)] = 40,
@@ -464,7 +484,7 @@ CharacterId = Annotated[int, Field(description="角色ID，来自search_characte
 PersonId = Annotated[int, Field(description="人物ID（声优/导演/制作公司等），来自search_persons或get_subject_persons", gt=0)]
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def browse_subjects(
     subject_type: Annotated[int, Field(description="条目类型：1书籍、2动画、3音乐、4游戏、6三次元")] = 2,
     cat: Annotated[int | None, Field(description="条目细分分类编号，可不传", ge=0)] = None,
@@ -486,7 +506,7 @@ def browse_subjects(
                         series, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def search_characters(
     keyword: Annotated[str, Field(description="角色搜索关键词，不能是空白")],
     limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=20)] = 10,
@@ -500,7 +520,7 @@ def search_characters(
     return _public_read(api_client.search_characters, keyword, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_character(character_id: CharacterId) -> dict:
     """按角色ID查询角色详情，用于“这个角色是谁”“角色简介和生日”。
 
@@ -510,7 +530,7 @@ def get_character(character_id: CharacterId) -> dict:
     return _public_read(api_client.get_character, character_id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_character_subjects(
     character_id: CharacterId,
     limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
@@ -524,7 +544,7 @@ def get_character_subjects(
     return _public_read(api_client.get_character_subjects, character_id, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_character_persons(
     character_id: CharacterId,
     limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
@@ -538,7 +558,7 @@ def get_character_persons(
     return _public_read(api_client.get_character_persons, character_id, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def search_persons(
     keyword: Annotated[str, Field(description="人物或公司搜索关键词，不能是空白")],
     career: Annotated[list[str] | None, Field(description="可选职业筛选，如 ['seiyu']、['director']、['producer']")] = None,
@@ -553,7 +573,7 @@ def search_persons(
     return _public_read(api_client.search_persons, keyword, career, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_person(person_id: PersonId) -> dict:
     """按人物ID查询声优、制作人或制作公司详情。
 
@@ -563,7 +583,7 @@ def get_person(person_id: PersonId) -> dict:
     return _public_read(api_client.get_person, person_id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_person_subjects(
     person_id: PersonId,
     limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
@@ -577,7 +597,7 @@ def get_person_subjects(
     return _public_read(api_client.get_person_subjects, person_id, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_person_characters(
     person_id: PersonId,
     limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
@@ -591,7 +611,7 @@ def get_person_characters(
     return _public_read(api_client.get_person_characters, person_id, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=PREVIEW_TOOL)
 def preview_subject_collection(
     subject_id: SubjectId,
     collection_type: Annotated[int | None, Field(description="收藏状态：1想看、2看过、3在看、4搁置、5抛弃；不改则不传", ge=1, le=5)] = None,
@@ -617,7 +637,7 @@ def preview_subject_collection(
         return {**plan, "remote_write_performed": False, "snapshot_only": True}
 
 
-@mcp.tool()
+@mcp.tool(annotations=EXECUTE_TOOL)
 def execute_subject_collection_plan(
     plan_id: Annotated[str, Field(description="计划ID，来自preview_subject_collection")],
     answer: Annotated[ElicitationResult[EpisodeApproval], Resolve(_ask_user_collection)],
@@ -727,7 +747,7 @@ Username = Annotated[str, Field(description="Bangumi 用户名（主页链接中
 IndexId = Annotated[int, Field(description="目录 ID", gt=0)]
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_episode(
     episode_id: Annotated[int, Field(description="章节 ID，来自 get_episodes", gt=0)],
     include_summary: Annotated[bool, Field(description="是否返回单集简介；问剧情时才打开")] = False,
@@ -740,7 +760,7 @@ def get_episode(
     return _public_read(api_client.get_episode, episode_id, include_summary)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_user(username: Username) -> dict:
     """查询指定 Bangumi 用户的公开主页资料。
 
@@ -749,7 +769,7 @@ def get_user(username: Username) -> dict:
     return _public_read(api_client.get_user, username)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_user_character_collections(
     username: Username,
     limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
@@ -762,7 +782,7 @@ def get_user_character_collections(
     return _public_read(api_client.get_user_character_collections, username, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_user_character_collection(username: Username, character_id: CharacterId) -> dict:
     """查询指定用户是否公开收藏了某个角色。
 
@@ -771,7 +791,7 @@ def get_user_character_collection(username: Username, character_id: CharacterId)
     return _public_read(api_client.get_user_character_collection, username, character_id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_user_person_collections(
     username: Username,
     limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
@@ -784,7 +804,7 @@ def get_user_person_collections(
     return _public_read(api_client.get_user_person_collections, username, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_user_person_collection(username: Username, person_id: PersonId) -> dict:
     """查询指定用户是否公开收藏了某个人物。
 
@@ -793,7 +813,7 @@ def get_user_person_collection(username: Username, person_id: PersonId) -> dict:
     return _public_read(api_client.get_user_person_collection, username, person_id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_index(index_id: IndexId) -> dict:
     """按目录 ID 查询公开目录详情。
 
@@ -802,7 +822,7 @@ def get_index(index_id: IndexId) -> dict:
     return _public_read(api_client.get_index, index_id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READ_ONLY_TOOL)
 def get_index_subjects(
     index_id: IndexId,
     subject_type: Annotated[int | None, Field(description="按条目类型筛选：1书籍、2动画、3音乐、4游戏、6三次元；不传为全部")] = None,
@@ -816,7 +836,7 @@ def get_index_subjects(
     return _public_read(api_client.get_index_subjects, index_id, subject_type, limit, offset)
 
 
-@mcp.tool()
+@mcp.tool(annotations=PREVIEW_TOOL)
 def preview_entity_collect(
     collect: Annotated[bool, Field(description="true 表示收藏，false 表示取消收藏")] = True,
     character_ids: Annotated[list[int] | None, Field(description="要收藏/取消收藏的角色 ID 列表（可与 person_ids、index_ids 同时传入）")] = None,
@@ -843,7 +863,7 @@ def preview_entity_collect(
         return {**plan, "remote_write_performed": False, "snapshot_only": True}
 
 
-@mcp.tool()
+@mcp.tool(annotations=PREVIEW_TOOL)
 def preview_index_change(
     action: Annotated[str, Field(description="目录操作：create_index（新建）、edit_index（编辑）、add_subject（加条目）、edit_subject（改条目评价/排序）、remove_subject（移除条目）")],
     index_id: Annotated[int | None, Field(description="目录 ID（除 create_index 外必填）", gt=0)] = None,
@@ -870,7 +890,7 @@ def preview_index_change(
         return {**plan, "remote_write_performed": False, "snapshot_only": True}
 
 
-@mcp.tool()
+@mcp.tool(annotations=EXECUTE_TOOL)
 def execute_v0_action_plan(
     answer: Annotated[ElicitationResult[EpisodeApproval], Resolve(_ask_user_v0_action)],
     plan_id: Annotated[str | None, Field(description="单个计划 ID，来自 preview_entity_collect 或 preview_index_change")] = None,

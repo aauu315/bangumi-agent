@@ -1494,6 +1494,11 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 
 ## 开发流水
 
+## 2026-11-28 · 为全部 36 个 MCP 工具补齐标准 ToolAnnotations
+
+- 用户反馈在 Codex 与 Antigravity 开启自动模式时每次调用 MCP 工具仍弹宿主授权提示。核查确认此前 `@mcp.tool()` 未声明 `ToolAnnotations`，按 MCP 规范缺省为 `readOnlyHint=false, destructiveHint=true`（非只读破坏性工具），导致新版客户端在自动模式下不敢自动放行。
+- 在 `mcp_server.py` 为全部 27 个查询工具补齐 `read_only_hint=True, destructive_hint=False, idempotent_hint=True`，为 6 个本地预览与 3 个执行工具标注 `destructive_hint=False`；`tests/test_mcp_tools.py` 增加全量注解断言。
+
 ## 2026-11-28 · 升级全套确认弹窗中文名可读性、批量收藏合并与并发弹窗互斥锁
 
 - 用户实测 Codex 桌面版收藏两位声优时，因模型并行发两次 `execute_v0_action_plan` 导致前端报“该表单已失效”（后端实际已写入成功），且指出弹窗只显示数字 ID 可读性不足。
