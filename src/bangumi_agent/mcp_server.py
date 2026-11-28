@@ -664,23 +664,63 @@ def _v0_action_execution_service():
     )
 
 
-def _ask_user_v0_action(plan_id: str, ctx: Context) -> Elicit[EpisodeApproval] | EpisodeApproval:
+def _normalize_v0_plan_ids(plan_id: str | None, plan_ids: list[str] | None) -> list[str]:
+    ids: list[str] = []
+    if isinstance(plan_id, str) and plan_id.strip():
+        ids.append(plan_id.strip())
+    if plan_ids is not None:
+        for pid in plan_ids:
+            if isinstance(pid, str) and pid.strip() and pid.strip() not in ids:
+                ids.append(pid.strip())
+    if not 1 <= len(ids) <= 10:
+        raise ToolError("请提供 1 到 10 个有效的 plan_id（可用 plan_id 或 plan_ids）")
+    return ids
+
+
+def _ask_user_v0_action(
+    plan_id: str | None,
+    plan_ids: list[str] | None,
+    ctx: Context,
+) -> Elicit[EpisodeApproval] | EpisodeApproval:
     from .approval_mode import decide_approval
     from .v0_actions import v0_action_approval_message
 
+    ids = _normalize_v0_plan_ids(plan_id, plan_ids)
     with _safe_tool_errors():
-        plan = _v0_action_execution_service().plan_for_approval(plan_id)
-    decision = decide_approval(plan["operation_kind"], _approval_mode())
-    if decision.decision == "allow":
+        svc = _v0_action_execution_service()
+        pending_plans: list[dict] = []
+        for pid in ids:
+            existing = svc.get(pid)
+            if existing["status"] in ("verified", "partial"):
+                continue  # Idempotent replay from client retry/double-submit: don't fail or re-pop.
+            pending_plans.append(svc.plan_for_approval(pid))
+
+    if not pending_plans:
         return EpisodeApproval(confirm=True)
-    if decision.decision == "deny":
-        raise ToolError(decision.reason)
+
+    mode = _approval_mode()
+    decisions = [decide_approval(p["operation_kind"], mode) for p in pending_plans]
+    for dec in decisions:
+        if dec.decision == "deny":
+            raise ToolError(dec.reason)
+    if all(dec.decision == "allow" for dec in decisions):
+        return EpisodeApproval(confirm=True)
+
     capabilities = ctx.client_capabilities
     popup = capabilities.elicitation if capabilities else None
     if popup is None or (popup.form is None and popup.url is not None):
         raise ToolError(NO_POPUP)
-    _acquire_popup_slot(plan_id)
-    return Elicit(v0_action_approval_message(plan), EpisodeApproval)
+
+    slot_key = ",".join(p["plan_id"] for p in pending_plans)
+    _acquire_popup_slot(slot_key)
+    if len(pending_plans) == 1:
+        msg = v0_action_approval_message(pending_plans[0])
+    else:
+        parts = [f"确认一并执行以下 {len(pending_plans)} 份 Bangumi 操作计划？"]
+        for idx, p in enumerate(pending_plans, 1):
+            parts.append(f"\n【计划 {idx}】\n{p['summary']}")
+        msg = "\n".join(parts)
+    return Elicit(msg, EpisodeApproval)
 
 
 Username = Annotated[str, Field(description="Bangumi 用户名（主页链接中的用户名），不能含 / 或 #")]
@@ -778,20 +818,28 @@ def get_index_subjects(
 
 @mcp.tool()
 def preview_entity_collect(
-    entity_type: Annotated[str, Field(description="对象类型：character（角色）、person（人物）或 index（目录）")],
-    entity_ids: Annotated[list[int], Field(
-        description="对应的角色/人物/目录 ID 列表（1～20 个；收藏多个同类型对象请合并传一次，避免弹多个确认框）",
-        min_length=1, max_length=20,
-    )],
-    collect: Annotated[bool, Field(description="true 表示收藏，false 表示取消收藏")],
+    collect: Annotated[bool, Field(description="true 表示收藏，false 表示取消收藏")] = True,
+    character_ids: Annotated[list[int] | None, Field(description="要收藏/取消收藏的角色 ID 列表（可与 person_ids、index_ids 同时传入）")] = None,
+    person_ids: Annotated[list[int] | None, Field(description="要收藏/取消收藏的人物（声优/制作人）ID 列表（可与 character_ids、index_ids 同时传入）")] = None,
+    index_ids: Annotated[list[int] | None, Field(description="要收藏/取消收藏的目录 ID 列表")] = None,
+    entity_type: Annotated[str | None, Field(description="兼容单类型调用：character、person 或 index")] = None,
+    entity_ids: Annotated[list[int] | None, Field(description="兼容单类型调用的 ID 列表")] = None,
 ) -> dict:
-    """创建收藏或取消收藏一个或多个角色、人物、目录的本地预览草稿（自动查询中文名与原名写入确认摘要）。
+    """创建收藏或取消收藏角色、人物、目录的本地预览草稿（自动查询中文名与原名写入确认摘要）。
 
-    同时收藏多位声优/角色时，请把全部 ID 放在同一个 entity_ids 列表中调用一次，这样用户只需确认一个弹窗。
+    需要同时收藏角色和声优时，请在同一次调用中同时传入 character_ids 和 person_ids（总数最多 20 项），
+    这样只会生成 1 份计划、只弹 1 个确认框，避免客户端连续弹第 2 个表单失效。
     只写本地 SQLite，不修改 Bangumi；执行请调用 execute_v0_action_plan。
     """
     with _safe_tool_errors():
-        plan = _v0_action_preview().create_entity_collect(entity_type, entity_ids, collect)
+        plan = _v0_action_preview().create_entity_collect(
+            entity_type,
+            entity_ids,
+            collect,
+            character_ids=character_ids,
+            person_ids=person_ids,
+            index_ids=index_ids,
+        )
         return {**plan, "remote_write_performed": False, "snapshot_only": True}
 
 
@@ -824,29 +872,56 @@ def preview_index_change(
 
 @mcp.tool()
 def execute_v0_action_plan(
-    plan_id: Annotated[str, Field(description="计划 ID，来自 preview_entity_collect 或 preview_index_change")],
     answer: Annotated[ElicitationResult[EpisodeApproval], Resolve(_ask_user_v0_action)],
+    plan_id: Annotated[str | None, Field(description="单个计划 ID，来自 preview_entity_collect 或 preview_index_change")] = None,
+    plan_ids: Annotated[list[str] | None, Field(description="多个计划 ID 列表；有多份草稿时请合并传入一次执行，只弹一个确认框")] = None,
 ) -> dict:
-    """请用户确认并执行一份角色/人物/目录收藏或目录管理草稿。
+    """请用户确认并执行一份或多份角色/人物/目录收藏或目录管理草稿。
 
-    注意：一次只能执行一份计划，有多份计划时必须逐个顺序调用，禁止在同一回复里并行调用多个执行工具。
-    默认模式下会让客户端弹窗显示具体对象中文名/目录名和修改内容，只有用户本人确认才会写入 Bangumi；
-    若用户已在本地设置开启信任模式，会跳过弹窗直接执行，但仍保留过期与单次消费保护。
+    有多份待执行草稿时，请把全部 ID 放进 plan_ids 一次性调用本工具，服务端会合并为单个确认弹窗，
+    避免客户端在同一轮连续弹第 2 个表单失效。已完成的计划重复提交会幂等返回原结果，不会重复写入或报错。
     """
     from .approval_mode import decide_approval
 
-    _release_popup_slot(plan_id)
+    ids = _normalize_v0_plan_ids(plan_id, plan_ids)
     mode = _approval_mode()
-    if not (isinstance(answer, AcceptedElicitation) and answer.data.confirm):
-        return {"plan_id": plan_id, "popup_result": answer.action, "write_attempted": False, "approval_mode": mode}
     with _safe_tool_errors():
         svc = _v0_action_execution_service()
-        plan_info = svc.plan_for_approval(plan_id)
-        popup_result = ("skipped_trust_mode"
-                        if decide_approval(plan_info["operation_kind"], mode).decision == "allow"
-                        else "accept")
-        return {**svc.approve_and_execute(plan_id), "popup_result": popup_result,
-                "write_attempted": True, "approval_mode": mode}
+        pending_ids = [pid for pid in ids if svc.get(pid)["status"] not in ("verified", "partial")]
+        if pending_ids:
+            _release_popup_slot(",".join(pending_ids))
+
+        if not (isinstance(answer, AcceptedElicitation) and answer.data.confirm):
+            return {"plan_ids": ids, "popup_result": answer.action, "write_attempted": False, "approval_mode": mode}
+
+        executed: list[dict] = []
+        any_write = False
+        for pid in ids:
+            current = svc.get(pid)
+            if current["status"] in ("verified", "partial"):
+                executed.append({**current, "replayed": True})
+                continue
+            popup_result = ("skipped_trust_mode"
+                            if decide_approval(current["operation_kind"], mode).decision == "allow"
+                            else "accept")
+            done = svc.approve_and_execute(pid)
+            any_write = True
+            executed.append({**done, "popup_result": popup_result})
+
+        if len(executed) == 1:
+            single = executed[0]
+            return {
+                **single,
+                "popup_result": single.get("popup_result", "replayed"),
+                "write_attempted": any_write,
+                "approval_mode": mode,
+            }
+        return {
+            "plans": executed,
+            "popup_result": executed[0].get("popup_result", "accept"),
+            "write_attempted": any_write,
+            "approval_mode": mode,
+        }
 
 
 if __name__ == "__main__":

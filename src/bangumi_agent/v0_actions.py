@@ -241,45 +241,75 @@ class V0ActionPreview:
 
     def create_entity_collect(
         self,
-        entity_type: str,
-        entity_ids: list[int] | int,
-        collect: bool,
+        entity_type: str | None = None,
+        entity_ids: list[int] | int | None = None,
+        collect: bool = True,
         ttl_seconds: int = DEFAULT_TTL_SECONDS,
+        *,
+        character_ids: list[int] | None = None,
+        person_ids: list[int] | None = None,
+        index_ids: list[int] | None = None,
     ) -> dict[str, Any]:
-        if entity_type not in ENTITY_LABELS:
-            raise ValueError("entity_type 必须是 character、person 或 index")
-        ids = [entity_ids] if type(entity_ids) is int else entity_ids
-        if not isinstance(ids, list) or not 1 <= len(ids) <= 20:
-            raise ValueError("entity_ids 必须是包含 1 到 20 个正整数 ID 的列表")
-        unique_ids: list[int] = []
-        for eid in ids:
-            _positive(eid, "entity_id")
-            if eid not in unique_ids:
-                unique_ids.append(eid)
         if type(collect) is not bool:
             raise ValueError("collect 必须是布尔值")
         if type(ttl_seconds) is not int or not 60 <= ttl_seconds <= 3600:
             raise ValueError("ttl_seconds 必须是 60 到 3600 的整数")
 
+        pairs: list[tuple[str, int]] = []
+        if entity_type is not None or entity_ids is not None:
+            if entity_type not in ENTITY_LABELS:
+                raise ValueError("entity_type 必须是 character、person 或 index")
+            ids = [entity_ids] if type(entity_ids) is int else entity_ids
+            if not isinstance(ids, list) or not ids:
+                raise ValueError("entity_ids 必须是非空正整数列表")
+            for eid in ids:
+                _positive(eid, "entity_id")
+                if (entity_type, eid) not in pairs:
+                    pairs.append((entity_type, eid))
+
+        for et, group in (("character", character_ids), ("person", person_ids), ("index", index_ids)):
+            if group is None:
+                continue
+            if not isinstance(group, list):
+                raise ValueError(f"{et}_ids 必须是正整数列表")
+            for eid in group:
+                _positive(eid, f"{et}_id")
+                if (et, eid) not in pairs:
+                    pairs.append((et, eid))
+
+        if not 1 <= len(pairs) <= 20:
+            raise ValueError("单次收藏/取消收藏的对象总数必须在 1 到 20 之间")
+
         account_id = self.reader.get_me()["id"]
-        items = [{"id": eid, "name": self.entity_lookup(entity_type, eid)} for eid in unique_ids]
+        items = [
+            {"entity_type": et, "id": eid, "name": self.entity_lookup(et, eid)}
+            for et, eid in pairs
+        ]
         verb = "收藏" if collect else "取消收藏"
-        label = ENTITY_LABELS[entity_type]
+        distinct_types = {it["entity_type"] for it in items}
         if len(items) == 1:
+            label = ENTITY_LABELS[items[0]["entity_type"]]
             summary = f"操作：{verb}{label}\n目标：{items[0]['name']}（ID：{items[0]['id']}）"
-        else:
-            lines = [f"操作：{verb}{label}（共 {len(items)} 项）"]
+        elif len(distinct_types) == 1:
+            only_type = next(iter(distinct_types))
+            lines = [f"操作：{verb}{ENTITY_LABELS[only_type]}（共 {len(items)} 项）"]
             for it in items:
                 lines.append(f"- {it['name']}（ID：{it['id']}）")
             summary = "\n".join(lines)
+        else:
+            lines = [f"操作：{verb}角色/人物/目录（共 {len(items)} 项）"]
+            for it in items:
+                lines.append(f"- [{ENTITY_LABELS[it['entity_type']]}] {it['name']}（ID：{it['id']}）")
+            summary = "\n".join(lines)
 
+        top_type = next(iter(distinct_types)) if len(distinct_types) == 1 else "mixed"
         now = int(self.clock())
         plan_id = self.store.create(
             account_id=account_id,
             action_type="entity_collect",
             operation_kind="progress_write",
             summary=summary,
-            payload={"entity_type": entity_type, "items": items, "collect": collect},
+            payload={"entity_type": top_type, "items": items, "collect": collect},
             created_at=now,
             expires_at=now + ttl_seconds,
         )
@@ -428,32 +458,34 @@ class BangumiV0ActionWriter:
 
     def execute_action(self, action_type: str, payload: dict[str, Any]) -> dict[str, Any]:
         if action_type == "entity_collect":
-            et = payload["entity_type"]
-            plural = {"character": "characters", "person": "persons", "index": "indices"}[et]
+            default_et = payload.get("entity_type", "person")
+            plural_map = {"character": "characters", "person": "persons", "index": "indices"}
             method = "POST" if payload["collect"] else "DELETE"
             raw_items = payload.get("items")
             if not isinstance(raw_items, list):
-                raw_items = [{"id": payload["entity_id"], "name": str(payload["entity_id"])}]
+                raw_items = [{"entity_type": default_et, "id": payload["entity_id"], "name": str(payload["entity_id"])}]
             results: list[dict[str, Any]] = []
             applied = 0
             uncertain = 0
             for item in raw_items:
                 eid = item["id"]
+                item_et = item.get("entity_type") or default_et
+                plural = plural_map[item_et]
                 try:
                     self._send(method, f"/v0/{plural}/{eid}/collect")
-                    results.append({"id": eid, "name": item.get("name"), "result": "applied"})
+                    results.append({"entity_type": item_et, "id": eid, "name": item.get("name"), "result": "applied"})
                     applied += 1
                 except WriteRejected as exc:
-                    results.append({"id": eid, "name": item.get("name"), "result": "rejected", "error": str(exc)})
+                    results.append({"entity_type": item_et, "id": eid, "name": item.get("name"), "result": "rejected", "error": str(exc)})
                 except WriteUncertain as exc:
-                    results.append({"id": eid, "name": item.get("name"), "result": "unknown", "error": str(exc)})
+                    results.append({"entity_type": item_et, "id": eid, "name": item.get("name"), "result": "unknown", "error": str(exc)})
                     uncertain += 1
             if applied == 0 and uncertain == 0:
                 raise WriteRejected("所有目标对象均被服务器拒绝")
             if applied == 0 and uncertain > 0:
                 raise WriteUncertain("请求连接中断或服务器错误，是否已生效未知")
             return {
-                "entity_type": et,
+                "entity_type": default_et,
                 "collected": payload["collect"],
                 "items": results,
                 "partial": applied < len(raw_items),
@@ -546,6 +578,9 @@ class V0ActionExecutionService:
                 from_status=plan["status"], to_status="expired", now=now, detail="到期未执行",
             )
             raise PlanError("计划已过期；请重新创建草稿")
+
+    def get(self, plan_id: str) -> dict[str, Any]:
+        return self._load(plan_id)[1]
 
     def plan_for_approval(self, plan_id: str) -> dict[str, Any]:
         account_id, plan, now = self._load(plan_id)

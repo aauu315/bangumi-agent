@@ -1497,7 +1497,7 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 ## 2026-11-28 · 升级全套确认弹窗中文名可读性、批量收藏合并与并发弹窗互斥锁
 
 - 用户实测 Codex 桌面版收藏两位声优时，因模型并行发两次 `execute_v0_action_plan` 导致前端报“该表单已失效”（后端实际已写入成功），且指出弹窗只显示数字 ID 可读性不足。
-- 全盘排查全部 3 套确认弹窗：章节进度与条目收藏已使用 `name_cn`；为角色/人物查询新增从 `infobox` 提取简体中文名 `name_cn`，重写 `v0_actions.py` 在预览时自动查出角色/人物双语名称、目录标题与条目中文名；`preview_entity_collect` 升级为 `entity_ids` 列表（1～20 项合并为一个确认框）；`mcp_server.py` 为全部 3 个 `execute_*` 工具增加服务端并发弹窗互斥锁；核对官方 `bangumi/server` Go 源码记录时间线生成差异到 `docs/tools.md`。
+- 全盘排查全部 3 套确认弹窗：章节进度与条目收藏已使用 `name_cn`；为角色/人物查询新增从 `infobox` 提取简体中文名 `name_cn`，重写 `v0_actions.py` 在预览时自动查出角色/人物双语名称、目录标题与条目中文名；`preview_entity_collect` 支持跨类型混合传入 `character_ids`/`person_ids`/`index_ids`（1～20 项合并为 1 份计划、1 个确认框），`execute_v0_action_plan` 支持 `plan_ids` 多计划合并单弹窗与已完成计划幂等重放，消除 Codex 客户端同一轮第 2 个表单失效问题；`mcp_server.py` 为全部 3 个 `execute_*` 工具增加服务端并发弹窗互斥锁；核对官方 `bangumi/server` Go 源码记录时间线生成差异到 `docs/tools.md`。
 
 ## 2026-11-28 · S3-10 完成（公开 v0 中频 19 项接口全覆盖）
 

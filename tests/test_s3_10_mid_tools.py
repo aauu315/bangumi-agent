@@ -145,6 +145,18 @@ class V0ActionPlanTest(unittest.TestCase):
         return V0ActionExecutionService(FakeIdentity(), self.store, writer, lambda: self.now), writer
 
     def test_batch_entity_collect_and_readable_index_popups(self):
+        # Mixed character_ids + person_ids in ONE plan and ONE readable confirmation message.
+        mixed_plan = self.preview.create_entity_collect(
+            collect=True, character_ids=[10], person_ids=[4895, 64474]
+        )
+        mixed_msg = v0_action_approval_message(mixed_plan)
+        self.assertIn("收藏角色/人物/目录（共 3 项）", mixed_msg)
+        self.assertIn("[角色] 芙莉莲（フリーレン）（ID：10）", mixed_msg)
+        self.assertIn("[人物] 早见沙织（早見沙織）（ID：4895）", mixed_msg)
+        svc_mix, writer_mix = self.executor()
+        done_mix = svc_mix.approve_and_execute(mixed_plan["plan_id"])
+        self.assertEqual((done_mix["status"], writer_mix.calls), ("verified", 1))
+
         # Batch two voice actors into ONE plan and ONE readable confirmation message.
         batch_plan = self.preview.create_entity_collect("person", [4895, 64474], True)
         msg = v0_action_approval_message(batch_plan)
@@ -257,6 +269,46 @@ class V0ActionPlanTest(unittest.TestCase):
         assert isinstance(content, TextContent)
         payload = json.loads(content.text)
         self.assertEqual((payload["status"], payload["popup_result"], writer.calls), ("verified", "skipped_trust_mode", 2))
+
+        # Replaying an already-verified plan via MCP returns idempotently with 0 new writes and no error!
+        replayed = asyncio.run(run_trust())
+        self.assertFalse(replayed.is_error)
+        rep_content = replayed.content[0]
+        assert isinstance(rep_content, TextContent)
+        rep_payload = json.loads(rep_content.text)
+        self.assertEqual((rep_payload["status"], rep_payload["write_attempted"], writer.calls), ("verified", False, 2))
+
+    def test_mcp_multi_plan_ids_merge_into_single_popup(self):
+        p1 = self.preview.create_entity_collect(collect=True, character_ids=[10])
+        p2 = self.preview.create_index_change("create_index", title="2026必看")
+        svc, writer = self.executor()
+        popups_seen: list[str] = []
+
+        async def accept_once(context, params):
+            popups_seen.append(params.message)
+            return ElicitResult(action="accept", content={"confirm": True})
+
+        async def run_merged():
+            with (
+                patch("bangumi_agent.mcp_server._v0_action_execution_service", return_value=svc),
+                patch("bangumi_agent.mcp_server._approval_mode", return_value="confirm"),
+            ):
+                async with Client(mcp, elicitation_callback=accept_once) as client:
+                    return await client.call_tool(
+                        execute_v0_action_plan.__name__,
+                        {"plan_ids": [p1["plan_id"], p2["plan_id"]]},
+                    )
+
+        merged = asyncio.run(run_merged())
+        self.assertFalse(merged.is_error)
+        self.assertEqual(len(popups_seen), 1)
+        self.assertIn("芙莉莲（フリーレン）", popups_seen[0])
+        self.assertIn("2026必看", popups_seen[0])
+        self.assertEqual(writer.calls, 2)
+        content = merged.content[0]
+        assert isinstance(content, TextContent)
+        data = json.loads(content.text)
+        self.assertEqual([item["status"] for item in data["plans"]], ["verified", "verified"])
 
 
 if __name__ == "__main__":

@@ -48,9 +48,9 @@
 | `execute_episode_plan` | 确认后执行草稿 | 是 | 只接收 plan_id；默认由客户端弹窗让用户本人确认后才写入；若用户在本地显式开启信任模式（`progress_preview.py trust-mode on`），跳过弹窗直接执行，仍保留过期、冲突、单次消费与写后读回检查；弹窗显示条目收藏状态（旧计划显示未记录）；Claude 桌面版 Code 页默认不弹窗 |
 | `preview_subject_collection` | 建整部作品收藏修改草稿 | 是 | 支持修改或新增 collection_type（1～5）、rate（0～10）、comment、tags、private；未传字段保持原样；只写本地 SQLite，不改 Bangumi |
 | `execute_subject_collection_plan` | 确认后执行整部作品收藏修改草稿 | 是 | 只接收 plan_id；共用默认弹窗确认与本地信任模式，执行 `POST /v0/users/-/collections/{subject_id}` 并读回核对 |
-| `preview_entity_collect` | 建收藏/取消收藏角色、人物或目录草稿 | 是 | entity_type（character/person/index）、entity_ids（1～20 个 ID 列表，多项合并为一个确认框）、collect；预览自动查出中文名与标题写入弹窗；只写本地 SQLite |
+| `preview_entity_collect` | 建收藏/取消收藏角色、人物或目录草稿 | 是 | 支持在同一调用同时传入 `character_ids`、`person_ids`、`index_ids`（共 1～20 项，跨类型合并成 1 份计划、只弹 1 个确认框），自动查出中文名与标题写入弹窗；只写本地 SQLite |
 | `preview_index_change` | 建新建/编辑目录或增删改目录条目草稿 | 是 | action（create_index/edit_index/add_subject/edit_subject/remove_subject）及对应参数；自动查出目录标题与条目中文名写入弹窗；只写本地 SQLite |
-| `execute_v0_action_plan` | 确认后执行角色/人物/目录收藏或目录管理草稿 | 是 | 只接收 plan_id；共用默认弹窗确认、服务端并发弹窗互斥锁与本地信任模式，保留过期与单次消费保护 |
+| `execute_v0_action_plan` | 确认后执行一份或多份角色/人物/目录操作草稿 | 是 | 支持 `plan_id` 或 `plan_ids`（多份草稿合并为单个确认弹窗），已完成计划重发请求幂等返回，共用并发弹窗互斥锁与本地信任模式 |
 
 **时间线动态规则（已核对 Bangumi 官方 `bangumi/server` Go 源码）**：
 - **章节进度修改**：会在本人时间线留下动态（2026-11-05 实测确认；服务端代码显示改回未收藏时不写）。
