@@ -1,5 +1,6 @@
 """S3-10 tests: mid-frequency public v0 read tools (single episode, user profile, user char/person
-collections, index reads) and safe write flows (entity collect & index management).
+collections, index reads, infobox name_cn), readable bilingual confirmation popups, batch entity
+collect, and server-side concurrent popup mutex.
 
 运行：.venv\\Scripts\\python.exe -m unittest tests.test_s3_10_mid_tools
 """
@@ -17,7 +18,7 @@ from mcp.types import ElicitResult, TextContent
 from bangumi_agent import api_client
 from bangumi_agent.agent.tool_registry import AGENT_TOOLS
 from bangumi_agent.approval_mode import is_untrusted_content_tool
-from bangumi_agent.mcp_server import execute_v0_action_plan, mcp
+from bangumi_agent.mcp_server import POPUP_BUSY, execute_v0_action_plan, mcp
 from bangumi_agent.storage import PlanError
 from bangumi_agent.v0_actions import (
     SimulatedV0ActionWriter,
@@ -29,6 +30,26 @@ from bangumi_agent.v0_actions import (
 
 
 class MidFreqReadToolsTest(unittest.TestCase):
+    def test_infobox_chinese_name_extraction_on_character_and_person(self):
+        with patch("bangumi_agent.api_client._request_json", return_value={
+            "id": 4895,
+            "name": "早見沙織",
+            "type": 1,
+            "career": ["seiyu"],
+            "infobox": [{"key": "简体中文名", "value": "早见沙织"}],
+        }):
+            person = api_client.get_person(4895)
+            self.assertEqual((person["name"], person["name_cn"]), ("早見沙織", "早见沙织"))
+
+        with patch("bangumi_agent.api_client._request_json", return_value={
+            "id": 10,
+            "name": "フリーレン",
+            "type": 1,
+            "infobox": [{"key": "中文名", "value": [{"v": "芙莉莲"}]}],
+        }):
+            char = api_client.get_character(10)
+            self.assertEqual((char["name"], char["name_cn"]), ("フリーレン", "芙莉莲"))
+
     def test_episode_user_collections_and_index_reads(self):
         with patch("bangumi_agent.api_client._request_json", return_value={
             "id": 9001, "subject_id": 100, "type": 0, "sort": 1, "ep": 1,
@@ -96,49 +117,81 @@ class FakeIdentity:
         return {"id": 42, "username": "u42", "nickname": "测试"}
 
 
+FAKE_NAMES = {
+    ("person", 4895): "早见沙织（早見沙織）",
+    ("person", 64474): "波多野翔",
+    ("character", 10): "芙莉莲（フリーレン）",
+    ("index", 500): "《奇幻佳作》",
+}
+
+
 class V0ActionPlanTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.store = V0ActionStore(Path(self.temp.name) / "progress.sqlite3")
         self.now = 1000
-        self.preview = V0ActionPreview(FakeIdentity(), self.store, lambda: self.now)
+        self.preview = V0ActionPreview(
+            FakeIdentity(),
+            self.store,
+            lambda: self.now,
+            entity_lookup=lambda et, eid: FAKE_NAMES.get((et, eid), f"{et}-{eid}"),
+            index_lookup=lambda iid: {"index_id": iid, "title": "2026新番推荐", "desc": "原说明"},
+            subject_lookup=lambda sid: {"id": sid, "name": "葬送のフリーレン", "name_cn": "葬送的芙莉莲"},
+        )
 
     def executor(self, outcome: str = "success") -> tuple[V0ActionExecutionService, SimulatedV0ActionWriter]:
         writer = SimulatedV0ActionWriter(outcome)
         return V0ActionExecutionService(FakeIdentity(), self.store, writer, lambda: self.now), writer
 
-    def test_entity_collect_and_index_actions_lifecycle(self):
-        p1 = self.preview.create_entity_collect("character", 10, True)
-        self.assertIn("收藏角色（ID：10）", v0_action_approval_message(p1))
+    def test_batch_entity_collect_and_readable_index_popups(self):
+        # Batch two voice actors into ONE plan and ONE readable confirmation message.
+        batch_plan = self.preview.create_entity_collect("person", [4895, 64474], True)
+        msg = v0_action_approval_message(batch_plan)
+        self.assertIn("收藏人物（共 2 项）", msg)
+        self.assertIn("早见沙织（早見沙織）（ID：4895）", msg)
+        self.assertIn("波多野翔（ID：64474）", msg)
+
         svc, writer = self.executor()
-        done1 = svc.approve_and_execute(p1["plan_id"])
+        done1 = svc.approve_and_execute(batch_plan["plan_id"])
         self.assertEqual((done1["status"], writer.calls), ("verified", 1))
+        self.assertEqual(len(done1["result"]["items"]), 2)
+
+        # Partial outcome on batch entity collect settles to 'partial'.
+        batch_partial = self.preview.create_entity_collect("person", [4895, 64474], True)
+        svc_part, _ = self.executor("partial")
+        part_res = svc_part.approve_and_execute(batch_partial["plan_id"])
+        self.assertEqual(part_res["status"], "partial")
 
         # Re-executing the same plan is refused (single consumption).
         with self.assertRaises(PlanError):
-            svc.approve_and_execute(p1["plan_id"])
+            svc.approve_and_execute(batch_plan["plan_id"])
 
-        # Create index returns new index_id in result.
+        # Index create / edit / add / edit_subject / remove all carry human-readable titles & Chinese names.
         p2 = self.preview.create_index_change("create_index", title="2026新番", description="自用")
         done2 = svc.approve_and_execute(p2["plan_id"])
         self.assertEqual((done2["status"], done2["result"]["index_id"]), ("verified", 99001))
 
-        # Add / edit / remove subject in index.
-        cases: tuple[tuple[str, dict[str, Any]], ...] = (
-            ("edit_index", {"index_id": 99001, "title": "新标题"}),
-            ("add_subject", {"index_id": 99001, "subject_id": 400602, "sort": 1, "comment": "好看"}),
-            ("edit_subject", {"index_id": 99001, "subject_id": 400602, "comment": "神作"}),
-            ("remove_subject", {"index_id": 99001, "subject_id": 400602}),
+        cases: tuple[tuple[str, dict[str, Any], tuple[str, ...]], ...] = (
+            ("edit_index", {"index_id": 99001, "title": "新标题"}, ("2026新番推荐", "2026新番推荐 → 新标题")),
+            ("add_subject", {"index_id": 99001, "subject_id": 400602, "sort": 1, "comment": "好看"},
+             ("《2026新番推荐》", "《葬送的芙莉莲（葬送のフリーレン）》", "好看")),
+            ("edit_subject", {"index_id": 99001, "subject_id": 400602, "comment": "神作"},
+             ("《2026新番推荐》", "《葬送的芙莉莲（葬送のフリーレン）》", "神作")),
+            ("remove_subject", {"index_id": 99001, "subject_id": 400602},
+             ("《2026新番推荐》", "《葬送的芙莉莲（葬送のフリーレン）》")),
         )
-        for action, kwargs in cases:
+        for action, kwargs, expected_texts in cases:
             with self.subTest(action=action):
                 plan = self.preview.create_index_change(action, **kwargs)
+                popup_text = v0_action_approval_message(plan)
+                for text in expected_texts:
+                    self.assertIn(text, popup_text)
                 res = svc.approve_and_execute(plan["plan_id"])
                 self.assertEqual(res["status"], "verified")
 
     def test_expiry_and_uncertain_outcome(self):
-        plan = self.preview.create_entity_collect("index", 500, False)
+        plan = self.preview.create_entity_collect("index", [500], False)
         self.now = 2000
         svc, writer = self.executor()
         with self.assertRaises(PlanError):
@@ -146,29 +199,49 @@ class V0ActionPlanTest(unittest.TestCase):
         self.assertEqual(writer.calls, 0)
 
         self.now = 1000
-        plan2 = self.preview.create_entity_collect("person", 77, True)
+        plan2 = self.preview.create_entity_collect("person", [4895], True)
         svc_u, writer_u = self.executor("lost_response")
         res = svc_u.approve_and_execute(plan2["plan_id"])
         self.assertEqual((res["status"], writer_u.calls), ("unknown", 1))
 
-    def test_mcp_execute_v0_action_popup_and_trust_mode(self):
-        plan = self.preview.create_entity_collect("character", 10, True)
+    def test_mcp_popup_mutex_blocks_concurrent_popups_and_trust_mode_skips_popup(self):
+        p_first = self.preview.create_entity_collect("character", [10], True)
+        p_second = self.preview.create_entity_collect("person", [4895], True)
         svc, writer = self.executor()
+        first_popup_opened = asyncio.Event()
+        allow_first_to_finish = asyncio.Event()
 
-        async def decline_popup(context, params):
-            return ElicitResult(action="decline", content=None)
+        async def slow_popup(context, params):
+            self.assertIn("芙莉莲（フリーレン）", params.message)
+            first_popup_opened.set()
+            await allow_first_to_finish.wait()
+            return ElicitResult(action="accept", content={"confirm": True})
 
-        async def run_decline():
+        async def run_concurrent():
             with (
                 patch("bangumi_agent.mcp_server._v0_action_execution_service", return_value=svc),
                 patch("bangumi_agent.mcp_server._approval_mode", return_value="confirm"),
             ):
-                async with Client(mcp, elicitation_callback=decline_popup) as client:
-                    return await client.call_tool(execute_v0_action_plan.__name__, {"plan_id": plan["plan_id"]})
+                async with Client(mcp, elicitation_callback=slow_popup) as client:
+                    task1 = asyncio.create_task(
+                        client.call_tool(execute_v0_action_plan.__name__, {"plan_id": p_first["plan_id"]})
+                    )
+                    await first_popup_opened.wait()
+                    # Concurrent second call while first popup is open -> blocked immediately!
+                    res2 = await client.call_tool(execute_v0_action_plan.__name__, {"plan_id": p_second["plan_id"]})
+                    allow_first_to_finish.set()
+                    res1 = await task1
+                    return res1, res2
 
-        declined = asyncio.run(run_decline())
-        self.assertFalse(declined.is_error)
-        self.assertEqual(writer.calls, 0)
+        res1, res2 = asyncio.run(run_concurrent())
+        self.assertFalse(res1.is_error)
+        self.assertTrue(res2.is_error)
+        err_block = res2.content[0]
+        assert isinstance(err_block, TextContent)
+        self.assertIn(POPUP_BUSY[:12], err_block.text)
+        # First plan succeeded; second plan stayed untouched as draft and can now run sequentially!
+        self.assertEqual(writer.calls, 1)
+        self.assertEqual(self.store.get_plan(p_second["plan_id"], account_id=42)["status"], "draft")
 
         async def run_trust():
             with (
@@ -176,14 +249,14 @@ class V0ActionPlanTest(unittest.TestCase):
                 patch("bangumi_agent.mcp_server._approval_mode", return_value="trust"),
             ):
                 async with Client(mcp, elicitation_callback=None) as client:
-                    return await client.call_tool(execute_v0_action_plan.__name__, {"plan_id": plan["plan_id"]})
+                    return await client.call_tool(execute_v0_action_plan.__name__, {"plan_id": p_second["plan_id"]})
 
         trusted = asyncio.run(run_trust())
         self.assertFalse(trusted.is_error)
         content = trusted.content[0]
         assert isinstance(content, TextContent)
         payload = json.loads(content.text)
-        self.assertEqual((payload["status"], payload["popup_result"], writer.calls), ("verified", "skipped_trust_mode", 1))
+        self.assertEqual((payload["status"], payload["popup_result"], writer.calls), ("verified", "skipped_trust_mode", 2))
 
 
 if __name__ == "__main__":

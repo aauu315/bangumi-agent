@@ -17,12 +17,12 @@
 | `get_subject_characters` | 角色和配音演员 | 否 | subject_id, limit, offset | character_id, name, relation, actors(person_id, name) |
 | `get_subject_persons` | 制作人员 | 否 | subject_id, relation, limit, offset | person_id, name, relation, eps |
 | `get_subject_relations` | 续作、前传、原作等 | 否 | subject_id | subject_id, name, name_cn, relation, type, url |
-| `search_characters` | 按关键词搜角色 | 否 | keyword, limit, offset | character_id, name, type, summary(简短), url |
-| `get_character` | 角色详情 | 否 | character_id | character_id, name, type, summary, gender, 生日, blood_type, url |
+| `search_characters` | 按关键词搜角色 | 否 | keyword, limit, offset | character_id, name, name_cn(简体中文名), type, summary(简短), url |
+| `get_character` | 角色详情 | 否 | character_id | character_id, name, name_cn(简体中文名), type, summary, gender, 生日, blood_type, url |
 | `get_character_subjects` | 角色出场/关联作品 | 否 | character_id, limit, offset | subject_id, name, name_cn, staff, url |
 | `get_character_persons` | 角色配音/关联人物 | 否 | character_id, limit, offset | person_id, name, subject_id, subject_name, subject_name_cn, staff, url |
-| `search_persons` | 按关键词搜声优/制作人/公司 | 否 | keyword, career, limit, offset | person_id, name, type, career, summary(简短), url |
-| `get_person` | 人物/公司详情 | 否 | person_id | person_id, name, type, career, summary, gender, 生日, url |
+| `search_persons` | 按关键词搜声优/制作人/公司 | 否 | keyword, career, limit, offset | person_id, name, name_cn(简体中文名), type, career, summary(简短), url |
+| `get_person` | 人物/公司详情 | 否 | person_id | person_id, name, name_cn(简体中文名), type, career, summary, gender, 生日, url |
 | `get_person_subjects` | 人物参与作品 | 否 | person_id, limit, offset | subject_id, name, name_cn, staff, url |
 | `get_person_characters` | 人物配音/关联角色 | 否 | person_id, limit, offset | character_id, name, subject_id, subject_name, subject_name_cn, staff, url |
 | `get_user` | 查询指定用户公开主页资料 | 否 | username | id, username, nickname, user_group, sign, url |
@@ -48,11 +48,14 @@
 | `execute_episode_plan` | 确认后执行草稿 | 是 | 只接收 plan_id；默认由客户端弹窗让用户本人确认后才写入；若用户在本地显式开启信任模式（`progress_preview.py trust-mode on`），跳过弹窗直接执行，仍保留过期、冲突、单次消费与写后读回检查；弹窗显示条目收藏状态（旧计划显示未记录）；Claude 桌面版 Code 页默认不弹窗 |
 | `preview_subject_collection` | 建整部作品收藏修改草稿 | 是 | 支持修改或新增 collection_type（1～5）、rate（0～10）、comment、tags、private；未传字段保持原样；只写本地 SQLite，不改 Bangumi |
 | `execute_subject_collection_plan` | 确认后执行整部作品收藏修改草稿 | 是 | 只接收 plan_id；共用默认弹窗确认与本地信任模式，执行 `POST /v0/users/-/collections/{subject_id}` 并读回核对 |
-| `preview_entity_collect` | 建收藏/取消收藏角色、人物或目录草稿 | 是 | entity_type（character/person/index）、entity_id、collect；只写本地 SQLite |
-| `preview_index_change` | 建新建/编辑目录或增删改目录条目草稿 | 是 | action（create_index/edit_index/add_subject/edit_subject/remove_subject）及对应参数；只写本地 SQLite |
-| `execute_v0_action_plan` | 确认后执行角色/人物/目录收藏或目录管理草稿 | 是 | 只接收 plan_id；共用默认弹窗确认与本地信任模式，保留过期与单次消费保护 |
+| `preview_entity_collect` | 建收藏/取消收藏角色、人物或目录草稿 | 是 | entity_type（character/person/index）、entity_ids（1～20 个 ID 列表，多项合并为一个确认框）、collect；预览自动查出中文名与标题写入弹窗；只写本地 SQLite |
+| `preview_index_change` | 建新建/编辑目录或增删改目录条目草稿 | 是 | action（create_index/edit_index/add_subject/edit_subject/remove_subject）及对应参数；自动查出目录标题与条目中文名写入弹窗；只写本地 SQLite |
+| `execute_v0_action_plan` | 确认后执行角色/人物/目录收藏或目录管理草稿 | 是 | 只接收 plan_id；共用默认弹窗确认、服务端并发弹窗互斥锁与本地信任模式，保留过期与单次消费保护 |
 
-修改章节状态会在本人时间线留下动态（2026-11-05 用户实测有）；服务端代码显示改回未收藏时不写，这一点未实测。
+**时间线动态规则（已核对 Bangumi 官方 `bangumi/server` Go 源码）**：
+- **章节进度修改**：会在本人时间线留下动态（2026-11-05 实测确认；服务端代码显示改回未收藏时不写）。
+- **整部作品收藏修改**（`POST /v0/users/-/collections/{subject_id}`）：非私密收藏且传入 `collection_type`（收藏状态）时会生成时间线动态；仅修改评分/短评不传 `collection_type` 或设为私密时不写时间线。
+- **人物/角色收藏**（`POST /v0/{persons|characters}/{id}/collect`）：官方 v0 Go 后端仅写入收藏表，未调用 `timeline` 服务（与旧站 PHP 网页端不同，2026-11-28 实测并核对 `web/handler/person/collect.go` 与 `internal/timeline/domain.go` 确认）。
 
 ## 公开 API 覆盖清单
 

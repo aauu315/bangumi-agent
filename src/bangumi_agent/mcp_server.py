@@ -1,6 +1,8 @@
 """Public and account reads, a local preview, and one write that only the user's popup answer can start."""
 
 from contextlib import contextmanager
+import threading
+import time
 from typing import Annotated
 
 from mcp.server import MCPServer
@@ -131,6 +133,30 @@ def preview_episode_change(
 
 
 NO_POPUP = "当前客户端无法弹窗确认，未修改Bangumi；可在本机用 progress_preview.py approve 和 execute 完成"
+POPUP_BUSY = ("当前已有另一份计划正在等待你在弹窗中确认，本次未发出第二个弹窗以避免表单冲突失效；"
+              "请先完成当前弹窗确认，再逐个顺序调用执行工具，不要并行调用多个执行工具")
+POPUP_LOCK_TTL_SECONDS = 120.0
+_POPUP_LOCK = threading.Lock()
+_active_popup: tuple[str, float] | None = None
+
+
+def _acquire_popup_slot(plan_id: str) -> None:
+    """Ensure at most one MCP elicitation popup is pending at a time across concurrent tool calls."""
+    global _active_popup
+    now = time.monotonic()
+    with _POPUP_LOCK:
+        if _active_popup is not None:
+            active_id, started = _active_popup
+            if now - started < POPUP_LOCK_TTL_SECONDS and active_id != plan_id:
+                raise ToolError(POPUP_BUSY)
+        _active_popup = (plan_id, now)
+
+
+def _release_popup_slot(plan_id: str) -> None:
+    global _active_popup
+    with _POPUP_LOCK:
+        if _active_popup is not None and _active_popup[0] == plan_id:
+            _active_popup = None
 
 
 def _omit_root_title(schema: dict) -> None:
@@ -201,6 +227,7 @@ def _ask_user(plan_id: str, ctx: Context) -> Elicit[EpisodeApproval] | EpisodeAp
         raise ToolError(NO_POPUP)
     with _safe_tool_errors():
         plan = _execution_service().plan_for_approval(plan_id)
+    _acquire_popup_slot(plan_id)
     return Elicit(approval_message(plan), EpisodeApproval)
 
 
@@ -211,6 +238,7 @@ def execute_episode_plan(
 ) -> dict:
     """请用户确认并执行一份已创建的预览计划，把其中的章节改成计划里的目标状态。
 
+    注意：一次只能执行一份计划，有多份计划时必须逐个顺序调用，禁止在同一回复里并行调用多个执行工具。
     默认模式下会让客户端直接向用户弹窗显示具体修改，只有用户本人点击确认才会写入Bangumi；
     不能代替用户确认，转述用户的同意也不算确认。若用户已在本地设置开启信任模式，会跳过弹窗直接执行，
     但仍保留过期、冲突、单次消费和写后读回检查。未确认或客户端不支持弹窗时不写入。
@@ -222,6 +250,7 @@ def execute_episode_plan(
     """
     from .approval_mode import decide_approval
 
+    _release_popup_slot(plan_id)
     mode = _approval_mode()
     if not (isinstance(answer, AcceptedElicitation) and answer.data.confirm):
         return {"plan_id": plan_id, "popup_result": answer.action, "write_attempted": False, "approval_mode": mode}
@@ -427,6 +456,7 @@ def _ask_user_collection(plan_id: str, ctx: Context) -> Elicit[EpisodeApproval] 
         raise ToolError(NO_POPUP)
     with _safe_tool_errors():
         plan = _collection_execution_service().plan_for_approval(plan_id)
+    _acquire_popup_slot(plan_id)
     return Elicit(collection_approval_message(plan), EpisodeApproval)
 
 
@@ -464,7 +494,7 @@ def search_characters(
 ) -> dict:
     """按关键词搜索公开角色，用于尚不知道角色ID时查找角色候选。
 
-    返回total、limit、offset、next_offset和data；每项含character_id、name、type、summary（简短简介）和url。
+    返回total、limit、offset、next_offset和data；每项含character_id、name、name_cn（简体中文名）、type、summary和url。
     查某部作品的角色列表请用get_subject_characters。本工具只读，无需账户凭据。
     """
     return _public_read(api_client.search_characters, keyword, limit, offset)
@@ -474,7 +504,7 @@ def search_characters(
 def get_character(character_id: CharacterId) -> dict:
     """按角色ID查询角色详情，用于“这个角色是谁”“角色简介和生日”。
 
-    返回character_id、name、type、summary、gender、birth_year、birth_mon、birth_day、blood_type和url。
+    返回character_id、name、name_cn（简体中文名）、type、summary、gender、birth_year、birth_mon、birth_day、blood_type和url。
     查出场作品用get_character_subjects，查配音演员用get_character_persons。本工具只读，无需账户凭据。
     """
     return _public_read(api_client.get_character, character_id)
@@ -517,7 +547,7 @@ def search_persons(
 ) -> dict:
     """按关键词搜索声优、导演、作者或动画制作公司等人物条目。
 
-    返回total、limit、offset、next_offset和data；每项含person_id、name、type、career、summary和url。
+    返回total、limit、offset、next_offset和data；每项含person_id、name、name_cn（简体中文名）、type、career、summary和url。
     查某部作品的制作人员请用get_subject_persons。本工具只读，无需账户凭据。
     """
     return _public_read(api_client.search_persons, keyword, career, limit, offset)
@@ -527,7 +557,7 @@ def search_persons(
 def get_person(person_id: PersonId) -> dict:
     """按人物ID查询声优、制作人或制作公司详情。
 
-    返回person_id、name、type、career、summary、gender、birth_year、birth_mon、birth_day和url。
+    返回person_id、name、name_cn（简体中文名）、type、career、summary、gender、birth_year、birth_mon、birth_day和url。
     查参与作品用get_person_subjects，查配音角色用get_person_characters。本工具只读，无需账户凭据。
     """
     return _public_read(api_client.get_person, person_id)
@@ -594,12 +624,14 @@ def execute_subject_collection_plan(
 ) -> dict:
     """请用户确认并执行一份整部作品收藏修改草稿（状态、评分、短评、标签、私密）。
 
+    注意：一次只能执行一份计划，有多份计划时必须逐个顺序调用，禁止在同一回复里并行调用多个执行工具。
     默认模式下会让客户端弹窗显示具体修改，只有用户本人确认才会写入Bangumi；
     若用户已在本地设置开启信任模式，会跳过弹窗直接执行，但仍保留过期、冲突、单次消费和写后读回检查。
     返回status：verified已核实；failed未生效；rejected网站状态冲突未执行；unknown结果未知请勿重试。
     """
     from .approval_mode import decide_approval
 
+    _release_popup_slot(plan_id)
     mode = _approval_mode()
     if not (isinstance(answer, AcceptedElicitation) and answer.data.confirm):
         return {"plan_id": plan_id, "popup_result": answer.action, "write_attempted": False, "approval_mode": mode}
@@ -647,6 +679,7 @@ def _ask_user_v0_action(plan_id: str, ctx: Context) -> Elicit[EpisodeApproval] |
     popup = capabilities.elicitation if capabilities else None
     if popup is None or (popup.form is None and popup.url is not None):
         raise ToolError(NO_POPUP)
+    _acquire_popup_slot(plan_id)
     return Elicit(v0_action_approval_message(plan), EpisodeApproval)
 
 
@@ -746,15 +779,19 @@ def get_index_subjects(
 @mcp.tool()
 def preview_entity_collect(
     entity_type: Annotated[str, Field(description="对象类型：character（角色）、person（人物）或 index（目录）")],
-    entity_id: Annotated[int, Field(description="对应的角色 ID、人物 ID 或目录 ID", gt=0)],
+    entity_ids: Annotated[list[int], Field(
+        description="对应的角色/人物/目录 ID 列表（1～20 个；收藏多个同类型对象请合并传一次，避免弹多个确认框）",
+        min_length=1, max_length=20,
+    )],
     collect: Annotated[bool, Field(description="true 表示收藏，false 表示取消收藏")],
 ) -> dict:
-    """创建收藏或取消收藏角色、人物、目录的本地预览草稿。
+    """创建收藏或取消收藏一个或多个角色、人物、目录的本地预览草稿（自动查询中文名与原名写入确认摘要）。
 
+    同时收藏多位声优/角色时，请把全部 ID 放在同一个 entity_ids 列表中调用一次，这样用户只需确认一个弹窗。
     只写本地 SQLite，不修改 Bangumi；执行请调用 execute_v0_action_plan。
     """
     with _safe_tool_errors():
-        plan = _v0_action_preview().create_entity_collect(entity_type, entity_id, collect)
+        plan = _v0_action_preview().create_entity_collect(entity_type, entity_ids, collect)
         return {**plan, "remote_write_performed": False, "snapshot_only": True}
 
 
@@ -792,11 +829,13 @@ def execute_v0_action_plan(
 ) -> dict:
     """请用户确认并执行一份角色/人物/目录收藏或目录管理草稿。
 
-    默认模式下会让客户端弹窗显示具体操作，只有用户本人确认才会写入 Bangumi；
+    注意：一次只能执行一份计划，有多份计划时必须逐个顺序调用，禁止在同一回复里并行调用多个执行工具。
+    默认模式下会让客户端弹窗显示具体对象中文名/目录名和修改内容，只有用户本人确认才会写入 Bangumi；
     若用户已在本地设置开启信任模式，会跳过弹窗直接执行，但仍保留过期与单次消费保护。
     """
     from .approval_mode import decide_approval
 
+    _release_popup_slot(plan_id)
     mode = _approval_mode()
     if not (isinstance(answer, AcceptedElicitation) and answer.data.confirm):
         return {"plan_id": plan_id, "popup_result": answer.action, "write_attempted": False, "approval_mode": mode}

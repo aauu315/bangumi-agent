@@ -327,6 +327,24 @@ def _short_text(value, limit: int = 160) -> str:
     return text if len(text) <= limit else text[:limit] + "…"
 
 
+def _infobox_name_cn(infobox) -> str:
+    """Extract Simplified Chinese name from Bangumi wiki infobox when present."""
+    if not isinstance(infobox, list):
+        return ""
+    for entry in infobox:
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("key") in ("简体中文名", "中文名"):
+            val = entry.get("value")
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+            if isinstance(val, list):
+                for item in val:
+                    if isinstance(item, dict) and isinstance(item.get("v"), str) and item["v"].strip():
+                        return item["v"].strip()
+    return ""
+
+
 def browse_subjects(
     subject_type: int = 2,
     cat: int | None = None,
@@ -422,6 +440,7 @@ def search_characters(keyword: str, limit: int = 10, offset: int = 0) -> dict:
         rows.append({
             "character_id": item["id"],
             "name": item.get("name"),
+            "name_cn": _infobox_name_cn(item.get("infobox")),
             "type": item.get("type"),
             "summary": _short_text(item.get("summary")),
             "url": f"https://bgm.tv/character/{item['id']}",
@@ -445,6 +464,7 @@ def get_character(character_id: int) -> dict:
     fields = ("name", "type", "summary", "gender", "birth_year", "birth_mon", "birth_day", "blood_type")
     return {
         "character_id": character_id,
+        "name_cn": _infobox_name_cn(item.get("infobox")),
         **{key: item.get(key) for key in fields},
         "url": f"https://bgm.tv/character/{character_id}",
     }
@@ -504,6 +524,7 @@ def search_persons(keyword: str, career: list[str] | None = None, limit: int = 1
         rows.append({
             "person_id": item["id"],
             "name": item.get("name"),
+            "name_cn": _infobox_name_cn(item.get("infobox")),
             "type": item.get("type"),
             "career": item.get("career") if isinstance(item.get("career"), list) else [],
             "summary": _short_text(item.get("short_summary") or item.get("summary")),
@@ -528,6 +549,7 @@ def get_person(person_id: int) -> dict:
     fields = ("name", "type", "career", "summary", "gender", "birth_year", "birth_mon", "birth_day")
     return {
         "person_id": person_id,
+        "name_cn": _infobox_name_cn(item.get("infobox")),
         **{key: item.get(key) for key in fields},
         "url": f"https://bgm.tv/person/{person_id}",
     }
