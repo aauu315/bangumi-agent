@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from bangumi_agent.account_client import AccountClient, AccountReadError
+from bangumi_agent.approval_mode import default_approval_mode_path, load_approval_mode, save_approval_mode
 from bangumi_agent.settings import Settings, MissingTokenError
 from bangumi_agent.storage import PlanStore, PlanError
 from bangumi_agent.progress import ProgressPreview
@@ -31,7 +32,10 @@ def main():
     sources.add_argument("--use-env", action="store_true", help="使用BANGUMI_ACCESS_TOKEN")
     sources.add_argument("--token-file", type=Path, default=ROOT / ".secrets/bangumi-token.txt")
     parser.add_argument("--db", type=Path, default=ROOT / "state/progress.sqlite3")
+    parser.add_argument("--mode-file", type=Path, default=default_approval_mode_path(ROOT))
     commands = parser.add_subparsers(dest="command", required=True)
+    trust = commands.add_parser("trust-mode", help="查看或开关本地信任模式（跳过逐项确认；只能由本地设置更改）")
+    trust.add_argument("action", choices=("status", "on", "off"))
     create = commands.add_parser("create", help="从网站重新读取状态，创建草稿")
     create.add_argument("--subject-id", type=int, required=True)
     create.add_argument("--episode-id", type=int, required=True)
@@ -54,6 +58,19 @@ def main():
         commands.add_parser(name, help=text).add_argument("plan_id")
     args = parser.parse_args()
     try:
+        if args.command == "trust-mode":
+            if args.action == "on":
+                cfg = save_approval_mode("trust", args.mode_file)
+                print("当前模式：trust（信任模式已开启：跳过确认步骤，仍保留过期、冲突、读回与留痕保护；读过外部内容时自动降级回人工确认）")
+            elif args.action == "off":
+                cfg = save_approval_mode("confirm", args.mode_file)
+                print("当前模式：confirm（默认确认模式：每次写入均需你本人确认）")
+            else:
+                cfg = load_approval_mode(args.mode_file)
+                desc = "信任模式（跳过确认步骤）" if cfg.mode == "trust" else "默认确认模式（逐项确认）"
+                print(f"当前模式：{cfg.mode}（{desc}）")
+            print(f"配置文件：{args.mode_file.resolve()}")
+            return 0
         if args.prompt_token:
             with warnings.catch_warnings():
                 warnings.simplefilter("error", getpass.GetPassWarning)

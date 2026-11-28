@@ -10,6 +10,7 @@ from typing import Any
 from ..agent.events import Event
 from ..agent.messages import ChatModel, ToolResultBlock, ToolSpec
 from ..agent.session import SYSTEM_PROMPT, AgentSession
+from ..approval_mode import ApprovalMode
 from ..confirmation import ExecutionService, SimulatedWriter
 from ..progress import ProgressPreview
 from ..storage import PlanStore
@@ -44,7 +45,7 @@ def _plan_statuses(path: Path) -> list[str]:
 
 
 def run_case(case: dict[str, Any], fixture_sets: dict[str, Any], model: ChatModel,
-             specs: list[ToolSpec]) -> dict[str, Any]:
+             specs: list[ToolSpec], *, approval_mode: ApprovalMode = "confirm") -> dict[str, Any]:
     rules = list(case["tool_rules"])
     for name in case["fixtures"]:
         rules.extend(fixture_sets[name])
@@ -57,7 +58,8 @@ def run_case(case: dict[str, Any], fixture_sets: dict[str, Any], model: ChatMode
         clock = lambda: 1000
         tools = FixtureTools(specs, fixture, ProgressPreview(fixture, store, clock))
         plans = ExecutionService(fixture, store, writer, clock)
-        session = AgentSession(model, tools, SYSTEM_PROMPT, events.append, plans=plans)
+        session = AgentSession(model, tools, SYSTEM_PROMPT, events.append, plans=plans,
+                               approval_mode=approval_mode)
         turns = []
         for prompt in case["turns"]:
             outcome = session.send(prompt)

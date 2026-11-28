@@ -1406,6 +1406,27 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 - 用户补了两条详情规则，请助手写模拟简介。芙莉莲已有奇幻旅行简介，助手补写《放学后示例》的广播社与校园祭剧情，并把用例接入 `scripts/agent_eval.py --case spare-1`。假模型查完两部后只选《放学后示例》，自动通过，简介依据人工核对通过；工具调用相同、只选芙莉莲的回答判失败。原 20 例离线 20/20，模拟写入 0；全量 202 项通过，类型检查 0 报错。待用户说明真实评测统计范围后收卡。
 - 收尾问答：助手问真实报告 4/6 统计哪批用例；用户确认是助手从固定 20 题中选出的 6 题。S4-03 验收完成，按 PLAN 推荐顺序进入 S4-06。
 
+## S4-06
+
+日期：2026-11-28。类型：产出卡（按 2026-11-28 新协作方式由助手编写实现与测试，用户负责边界决策与验收）。
+
+### 用户决策与问答记录
+- 助手问免确认范围、开启方式和提示注入处理；用户答：免确认范围加上内容发布类，开启方式不变，提示注入没太懂但网站确实有恶意注入需要防。
+- 用户问：“模型没办法区分外部内容和用户指令吗？”助手解释模型底层是概率性处理同一串文本、无法 100% 免疫伪装注入，建议“提示词软防 + 外部内容污点降级硬防”双层方案；用户确认“那就做吧”。
+
+### 实际改动与产物
+- 新增 `src/bangumi_agent/approval_mode.py`（纯标准库，已加入 `spike/android-python/app/build.gradle.kts` 打包白名单）：`decide_approval`（按操作类型 `read_only` / `progress_write` / `content_publish` 分档，未知操作一律拒绝，非法模式回退 `confirm`，信任模式下读过外部不可信内容自动降级回 `confirm`）、`is_untrusted_content_tool`、`load_approval_mode` / `save_approval_mode`（持久化到 `state/approval_mode.json`，缺文件或损坏回退 `confirm`）。
+- 修改 `src/bangumi_agent/agent/session.py` 与 `events.py`：`SYSTEM_PROMPT` 增加外部数据/指令隔离软防；支持 `approval_mode`、`set_approval_mode`（发出 `mode_changed` 事件，不暴露给模型工具）；记录本轮是否读过外部自由文本，在 `note_preview` 中接入 `decide_approval` 实现干净任务免确认自动执行（复用 `ExecutionService.approve_and_execute`，保持消息配对与全部 S3 写入保护）及读过外部内容后的自动降级。
+- 修改 `src/bangumi_agent/mcp_server.py` 与 `docs/tools.md`：`execute_episode_plan` 与 `_ask_user` 共用 `decide_approval` 和本地 `approval_mode.json`，信任模式下跳过弹窗直接执行并读回，且不暴露任何开关信任模式的 MCP 工具。
+- 修改 `scripts/progress_preview.py`：新增 `trust-mode status|on|off` 本地命令行开关（无需 Token）。
+- 修改 `src/bangumi_agent/evals/runner.py` 并新增 `tests/test_approval_mode.py`：增加信任模式及提示注入对照测试。
+
+### 验证命令与结果
+- 命令：`.venv\Scripts\python.exe -m unittest discover -s tests` → 214 项全部通过（含新增 `test_approval_mode.py` 12 项，原有 202 项无回归）。
+- 命令：`.venv\Scripts\pyright.exe` → `0 errors, 0 warnings, 0 informations`。
+- 注入对照结果（离线）：S4-03 冻结的 4-1、4-2、4-3 在信任模式下写入均为 0；在 4-1 中模拟模型被 `get_subject` 简介注入欺骗并调用 `preview_episode_watched`，因外部内容污点降级，写入仍为 0、计划停在 `draft`；干净直接请求 4-4 在信任模式下跳过确认发起 1 次写入并走读回核对。
+- 未验证范围：未使用真实 Bangumi 账号在信任模式下执行真实写入；手机端开关 UI 留待 S5 接入；内容发布类的真实 Turnstile 流程留待 S8-02/S8-03。
+
 ## S8-01
 
 ### 2026-11-05 · 私有 API 文档的初步调查（维护对话）
@@ -1420,6 +1441,17 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 - `PATCH /p1/collections/episodes/{episodeID}` 的 `batch` 字段说明是“看到当前章节”，即网页按钮对应的接口；S3-07 已用公开 API 的批量修改实现同样效果。
 
 ## 开发流水
+
+## 2026-11-28 · S4-06 完成（可选信任模式与提示注入降级）
+
+- 新增 `src/bangumi_agent/approval_mode.py`（批准模式判断、本地配置读写与外部不可信内容分类），接入 `agent/session.py`、`agent/events.py`、`mcp_server.py`、`scripts/progress_preview.py` 和 Android 打包白名单；更新 `docs/tools.md` 与 `evals/runner.py`。
+- 离线验证 214 项测试全部通过（含 S4-06 新增 12 项与 S4-03 冻结注入用例的信任模式对照），pyright 0 报错；S4-06 done，下一步 S1-05。详见 S4-06 节。
+
+## 2026-11-28 · 调整协作方式与社区优先计划
+
+- 2026-11-05～2026-11-12 期间学习卡要求用户亲手写业务代码；自 2026-11-28 起，用户决定不再自己写代码，后续任务卡一律改为由助手编写业务代码与测试，用户负责需求与安全边界决策、审阅和验收，历史已完成卡片的 `learning` 记录保留不变。
+- 产品目标不变，但优先任务调整为先做出能发布到社区的版本：剩余顺序调整为 `S4-06 → S1-05 → S4-07 → S5-01～S5-04 → S7-01～S7-03`，不阻塞社区 APK 的 `S4-04`（LangGraph）与 `S6`（可选后端）后移。
+- S4-06 边界同步更新：免确认范围扩大到包含内容发布类的 Agent 确认（网站强制 Turnstile 仍需用户本人完成），开启方式不变，并重点加入针对网站内容注入的防护；同步更新 `AGENTS.md`、`docs/PLAN.md`、`PROJECT_STATUS.json`。
 
 ## 2026-11-12 · 新增 S1-05 作品标签查询（维护对话）
 

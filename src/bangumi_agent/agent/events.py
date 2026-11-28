@@ -16,6 +16,7 @@ EventType = Literal[
     "tool_result",        # it finished; data: name, is_error, size, error (only on failure)
     "approval_required",  # a preview made a plan the user must confirm; data: plan_id, message
     "plan_result",        # what really happened to a plan; data: plan_id, status, action, detail
+    "mode_changed",       # local approval mode was switched by the user; data: mode
     "completed",          # the task ended on its own; data: status, rounds, text
     "cancelled",          # the user cancelled; data: rounds, text
     "error",              # the task could not go on; data: kind

@@ -173,10 +173,24 @@ def _safe_tool_errors():
         raise ToolError("执行失败；已隐藏原始异常，请在本机运行status查看计划状态") from None
 
 
-def _ask_user(plan_id: str, ctx: Context) -> Elicit[EpisodeApproval]:
+def _approval_mode():
+    from .approval_mode import load_approval_mode
+
+    return load_approval_mode().mode
+
+
+def _ask_user(plan_id: str, ctx: Context) -> Elicit[EpisodeApproval] | EpisodeApproval:
     """Runs before the tool body. The SDK sends the popup and fills in the user's answer."""
+    from .approval_mode import decide_approval
     from .confirmation import approval_message
 
+    decision = decide_approval("progress_write", _approval_mode())
+    if decision.decision == "allow":
+        with _safe_tool_errors():
+            _execution_service().plan_for_approval(plan_id)
+        return EpisodeApproval(confirm=True)
+    if decision.decision == "deny":
+        raise ToolError(decision.reason)
     capabilities = ctx.client_capabilities
     popup = capabilities.elicitation if capabilities else None
     if popup is None or (popup.form is None and popup.url is not None):
@@ -193,19 +207,24 @@ def execute_episode_plan(
 ) -> dict:
     """请用户确认并执行一份已创建的预览计划，把其中的章节改成计划里的目标状态。
 
-    本工具会让客户端直接向用户弹窗显示具体修改，
-    只有用户本人点击确认才会写入Bangumi；不能代替用户确认，转述用户的同意也不算确认。
-    未确认或客户端不支持弹窗时不写入。popup_result为decline或cancel时，也可能是客户端
-    没有显示弹窗就自动回答，不要说成用户拒绝，请询问用户是否看到了弹窗。写入后读回核对，
-    返回status：verified已核实；failed未生效；unknown结果未知，不要重试，请用户在本机运行check核对；
-    partial部分完成，items中每集的result为applied已改、not_applied没改成、changed_elsewhere被其他操作改动
-    （不要覆盖），把具体集数告诉用户；用户要补上时重新创建预览。
+    默认模式下会让客户端直接向用户弹窗显示具体修改，只有用户本人点击确认才会写入Bangumi；
+    不能代替用户确认，转述用户的同意也不算确认。若用户已在本地设置开启信任模式，会跳过弹窗直接执行，
+    但仍保留过期、冲突、单次消费和写后读回检查。未确认或客户端不支持弹窗时不写入。
+    popup_result为decline或cancel时，也可能是客户端没有显示弹窗就自动回答，不要说成用户拒绝，
+    请询问用户是否看到了弹窗。写入后读回核对，返回status：verified已核实；failed未生效；
+    unknown结果未知，不要重试，请用户在本机运行check核对；partial部分完成，items中每集的result为
+    applied已改、not_applied没改成、changed_elsewhere被其他操作改动（不要覆盖），把具体集数告诉用户；
+    用户要补上时重新创建预览。
     """
+    from .approval_mode import decide_approval
+
+    mode = _approval_mode()
     if not (isinstance(answer, AcceptedElicitation) and answer.data.confirm):
-        return {"plan_id": plan_id, "popup_result": answer.action, "write_attempted": False}
+        return {"plan_id": plan_id, "popup_result": answer.action, "write_attempted": False, "approval_mode": mode}
+    popup_result = "skipped_trust_mode" if decide_approval("progress_write", mode).decision == "allow" else "accept"
     with _safe_tool_errors():
-        return {**_execution_service().approve_and_execute(plan_id), "popup_result": "accept",
-                "write_attempted": True}
+        return {**_execution_service().approve_and_execute(plan_id), "popup_result": popup_result,
+                "write_attempted": True, "approval_mode": mode}
 
 
 def _public_read(read, *args) -> dict:

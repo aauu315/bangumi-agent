@@ -28,7 +28,7 @@
 | `preview_episode_watched` | 建单集标记看过的本地草稿 | 是 | 只写本地 SQLite，不改 Bangumi |
 | `preview_watched_up_to` | 建“看到第 N 集”的本地草稿 | 是 | 程序按规则选集：只算本篇，未收藏和想看改成看过，已看过、已抛弃跳过；只写本地 SQLite |
 | `preview_episode_change` | 建把指定几集改成某状态的本地草稿，撤销也用它 | 是 | episode_ids 为 1～50 个章节 ID（可含 OP、SP），target_state 为 0～3；不属于该作品则整份拒绝，已是目标状态的跳过；作品要已收藏，抛弃等状态也可以改；只写本地 SQLite |
-| `execute_episode_plan` | 弹窗确认后执行草稿 | 是 | 只接收 plan_id；只有用户在客户端弹窗确认才写入；弹窗显示条目收藏状态（建预览时的快照，旧计划显示未记录）；Claude 桌面版 Code 页不弹窗 |
+| `execute_episode_plan` | 确认后执行草稿 | 是 | 只接收 plan_id；默认由客户端弹窗让用户本人确认后才写入；若用户在本地显式开启信任模式（`progress_preview.py trust-mode on`），跳过弹窗直接执行，仍保留过期、冲突、单次消费与写后读回检查；弹窗显示条目收藏状态（旧计划显示未记录）；Claude 桌面版 Code 页默认不弹窗 |
 
 修改章节状态会在本人时间线留下动态（2026-11-05 用户实测有）；服务端代码显示改回未收藏时不写，这一点未实测。
 
