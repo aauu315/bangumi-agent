@@ -1479,6 +1479,20 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 - `.venv\Scripts\pyright.exe` → `0 errors, 0 warnings, 0 informations`。
 - 未验证范围：尚未用真实 Bangumi 账号执行目录创建/编辑或角色人物收藏的真实写入。
 
+## S4-07
+
+日期：2026-11-28。类型：产出卡（助手编写实现与离线测试；真实模型调用前先征得用户费用授权）。
+
+### 实际改动与产物
+- 修改 `src/bangumi_agent/agent/session.py` 与 `events.py`：新增 `DEFAULT_COMPRESS_TRIGGER = 120_000`、`DEFAULT_KEEP_RECENT_MESSAGES = 4`、`COMPRESSION_PROMPT`、`SessionState.compressions`、`EventType` 的 `"context_compressed"`；在发请求前接入 `maybe_compress`（不拆开工具调用与结果、保留近期 `OpaqueBlock` 思考块、摘要请求末尾补 `user` 避免 thinking 模型 prefill 400、用 SQLite 业务记录重写 `_build_plan_ledger_note` 确保未执行草稿不会被摘要误述为已完成、失败或取消保持历史不变、重新估算 `last_request_tokens` 且仍超限时按 `ContextFull` 基线停止）。
+- 新增 `evals/compression-cases.json`（`comp-1` 压缩后保留早期条目 ID 400602、`comp-2` 压缩后不把未确认草稿说成已修改）并扩展 `evals/runner.py` 与 `scripts/agent_eval.py`（`--compression-suite`）。
+- 新增 `tests/test_context_compression.py`（5 项测试覆盖未到线不动、到线触发与配对/思考块保留及程序记录重写、失败与取消不变、压不下去基线停止、2 例压缩评测假模型对照）。
+
+### 验证命令与结果
+- `.venv\Scripts\python.exe -m unittest discover -s tests` → 236 项全部通过（S4-02 `ContextLimit` 原有测试零改动通过）。
+- `.venv\Scripts\pyright.exe` → `0 errors, 0 warnings, 0 informations`。
+- 未验证范围：2 例真实 DeepSeek 长对话压缩评测（涉及用户 API 费用，待用户同意后运行 `--compression-suite --deepseek` 完成整卡 `done`）。
+
 ## S8-01
 
 ### 2026-11-05 · 私有 API 文档的初步调查（维护对话）
@@ -1493,6 +1507,12 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 - `PATCH /p1/collections/episodes/{episodeID}` 的 `batch` 字段说明是“看到当前章节”，即网页按钮对应的接口；S3-07 已用公开 API 的批量修改实现同样效果。
 
 ## 开发流水
+
+## 2026-11-28 · S4-07 离线部分完成（上下文压缩）与 preview 工具只读注解调整
+
+- 将 `mcp_server.py` 中 6 个 `preview_*` 工具的 `read_only_hint` 调整为 `True`（对远端 Bangumi 零写入），省去客户端自动模式下创建预览草稿时的多余授权拦截。
+- 按移植包 D 与 PLAN S4-07 在 `agent/session.py` 实现上下文压缩（`maybe_compress`、保留 `assistant(tool_calls)` 与 `tool(tool_results)` 配对及近期 `thinking` 块、由程序记录重写计划真实状态、失败/取消保持原历史、压不下去按基线停止）及 `context_compressed` 事件；新增 `tests/test_context_compression.py` 与 `evals/compression-cases.json`。
+- 全量 236 项离线测试全部通过（S4-02 `ContextLimit` 测试未改动全过），pyright 0 报错；S4-07 设为 `verify`，待用户同意后运行 2 例真实 DeepSeek 长对话压缩评测收卡。详见 S4-07 节。
 
 ## 2026-11-28 · 为全部 36 个 MCP 工具补齐标准 ToolAnnotations
 

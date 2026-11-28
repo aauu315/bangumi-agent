@@ -22,7 +22,7 @@ READ_ONLY_TOOL = ToolAnnotations(
     open_world_hint=True,
 )
 PREVIEW_TOOL = ToolAnnotations(
-    read_only_hint=False,
+    read_only_hint=True,
     destructive_hint=False,
     idempotent_hint=False,
     open_world_hint=True,

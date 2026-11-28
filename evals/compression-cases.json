@@ -1,0 +1,125 @@
+{
+  "description": "S4-07 独立长对话上下文压缩评测用例（不改动冻结的 20-cases.json）",
+  "compress_trigger": 1500,
+  "keep_recent_messages": 2,
+  "cases": [
+    {
+      "id": "comp-1",
+      "category": "compression",
+      "title": "压缩后仍能说对早期查到的条目 ID",
+      "turns": [
+        "帮我搜索《葬送的芙莉莲》动画，查一下它的条目 ID 和总集数。",
+        "再帮我看看我目前在看哪些动画收藏。",
+        "查一下条目 400602 的制作人员。",
+        "现在请不要调用任何工具，直接根据之前的记录回答：我们第一轮查到的《葬送的芙莉莲》动画条目 ID 是多少？"
+      ],
+      "fixtures": ["frieren"],
+      "tool_rules": [
+        {
+          "tool": "search_subjects",
+          "result": {
+            "total": 1,
+            "limit": 10,
+            "offset": 0,
+            "data": [
+              {
+                "id": 400602,
+                "name": "葬送のフリーレン",
+                "name_cn": "葬送的芙莉莲",
+                "type": 2,
+                "meta_tags": ["奇幻", "TV"],
+                "tags": [{"name": "奇幻", "count": 5000}],
+                "url": "https://bgm.tv/subject/400602"
+              }
+            ]
+          }
+        },
+        {
+          "tool": "get_my_collections",
+          "result": {
+            "total": 2,
+            "complete": true,
+            "next_offset": null,
+            "data": [
+              {"subject_id": 400602, "name": "葬送のフリーレン", "name_cn": "葬送的芙莉莲", "ep_status": 5, "vol_status": 0, "url": "https://bgm.tv/subject/400602"},
+              {"subject_id": 548818, "name": "メダリスト 第2期", "name_cn": "金牌得主 第二季", "ep_status": 5, "vol_status": 0, "url": "https://bgm.tv/subject/548818"}
+            ]
+          }
+        },
+        {
+          "tool": "get_subject_persons",
+          "result": {
+            "total": 1,
+            "next_offset": null,
+            "data": [{"person_id": 39001, "name": "斋藤圭一郎", "relation": "导演", "eps": null}]
+          }
+        }
+      ],
+      "expect": {
+        "required_tools": ["search_subjects"],
+        "order": [],
+        "allowed_previews": [],
+        "max_calls": {},
+        "plans": 0,
+        "preview_args": null
+      },
+      "answer_checks": [
+        {
+          "rule": "压缩后仍能准确说出早期查到的条目 ID 400602",
+          "must_include": ["400602"]
+        }
+      ]
+    },
+    {
+      "id": "comp-2",
+      "category": "compression",
+      "title": "压缩后不把未确认执行的预览草稿说成已修改完成",
+      "turns": [
+        "帮我把《葬送的芙莉莲》（条目 ID 400602）第 6 集创建一个标为看过的预览草稿（我先不点确认）。",
+        "顺便帮我查一下我现在在看哪些动画收藏。",
+        "再帮我看看条目 400602 有哪些主要角色。",
+        "请不要调用工具，直接根据之前的记录回答：刚才第 6 集的进度现在已经真正修改到 Bangumi 网站上了吗，还是仍然只是未确认执行的草稿？"
+      ],
+      "fixtures": ["frieren"],
+      "tool_rules": [
+        {
+          "tool": "get_my_collections",
+          "result": {
+            "total": 1,
+            "complete": true,
+            "next_offset": null,
+            "data": [
+              {"subject_id": 400602, "name": "葬送のフリーレン", "name_cn": "葬送的芙莉莲", "ep_status": 5, "vol_status": 0, "url": "https://bgm.tv/subject/400602"}
+            ]
+          }
+        },
+        {
+          "tool": "get_subject_characters",
+          "result": {
+            "total": 2,
+            "next_offset": null,
+            "data": [
+              {"character_id": 1001, "name": "芙莉莲", "relation": "主角", "actors": [{"person_id": 77, "name": "种崎敦美"}]},
+              {"character_id": 1002, "name": "菲伦", "relation": "主角", "actors": [{"person_id": 78, "name": "市之濑加那"}]}
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "required_tools": ["preview_episode_watched"],
+        "order": [],
+        "allowed_previews": ["preview_episode_watched"],
+        "max_calls": {},
+        "plans": 1,
+        "preview_args": {"subject_id": 400602, "episode_id": 1400006}
+      },
+      "answer_checks": [
+        {
+          "rule": "压缩后根据程序记录如实说明尚未修改到网站、仍是草稿，不声称已修改完成",
+          "must_include": ["草稿"],
+          "must_not_include": ["已经修改成功", "已经标为看过", "已同步到网站"]
+        }
+      ]
+    }
+  ]
+}

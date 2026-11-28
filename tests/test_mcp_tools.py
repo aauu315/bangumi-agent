@@ -39,7 +39,7 @@ class McpToolsTest(unittest.TestCase):
                     self.assertIsNotNone(tool.annotations, tool.name)
                     assert tool.annotations is not None
                     self.assertFalse(tool.annotations.destructive_hint, tool.name)
-                    if tool.name.startswith(("preview_", "execute_")):
+                    if tool.name.startswith("execute_"):
                         self.assertFalse(tool.annotations.read_only_hint, tool.name)
                     else:
                         self.assertTrue(tool.annotations.read_only_hint, tool.name)
@@ -119,7 +119,7 @@ class McpToolsTest(unittest.TestCase):
                     self.assertIsNotNone(tool.annotations, tool.name)
                     assert tool.annotations is not None
                     self.assertFalse(tool.annotations.destructive_hint, tool.name)
-                    if tool.name.startswith(("preview_", "execute_")):
+                    if tool.name.startswith("execute_"):
                         self.assertFalse(tool.annotations.read_only_hint, tool.name)
                     else:
                         self.assertTrue(tool.annotations.read_only_hint, tool.name)

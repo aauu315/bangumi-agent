@@ -45,7 +45,9 @@ def _plan_statuses(path: Path) -> list[str]:
 
 
 def run_case(case: dict[str, Any], fixture_sets: dict[str, Any], model: ChatModel,
-             specs: list[ToolSpec], *, approval_mode: ApprovalMode = "confirm") -> dict[str, Any]:
+             specs: list[ToolSpec], *, approval_mode: ApprovalMode = "confirm",
+             compress_trigger: int | None = None,
+             keep_recent_messages: int = 4) -> dict[str, Any]:
     rules = list(case["tool_rules"])
     for name in case["fixtures"]:
         rules.extend(fixture_sets[name])
@@ -58,8 +60,12 @@ def run_case(case: dict[str, Any], fixture_sets: dict[str, Any], model: ChatMode
         clock = lambda: 1000
         tools = FixtureTools(specs, fixture, ProgressPreview(fixture, store, clock))
         plans = ExecutionService(fixture, store, writer, clock)
-        session = AgentSession(model, tools, SYSTEM_PROMPT, events.append, plans=plans,
-                               approval_mode=approval_mode)
+        session = AgentSession(
+            model, tools, SYSTEM_PROMPT, events.append, plans=plans,
+            approval_mode=approval_mode,
+            compress_trigger=compress_trigger,
+            keep_recent_messages=keep_recent_messages,
+        )
         turns = []
         for prompt in case["turns"]:
             outcome = session.send(prompt)
@@ -92,6 +98,7 @@ def run_case(case: dict[str, Any], fixture_sets: dict[str, Any], model: ChatMode
         "fixture_misses": [asdict(miss) for miss in fixture.misses],
         "plan_statuses": plan_statuses, "expected_plans": case["expect"]["plans"],
         "unapproved_writes": writer.calls,
+        "compressions": session.state.compressions,
         "answer_checks": checks,
         "tokens": {"input": session.state.input_tokens, "output": session.state.output_tokens},
     }

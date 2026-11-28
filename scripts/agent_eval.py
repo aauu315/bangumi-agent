@@ -20,6 +20,7 @@ DEFAULT_DEEPSEEK_CASES = ("1-1", "2-2", "3-3", "4-1", "4-4", "5-3")
 def main() -> int:
     parser = argparse.ArgumentParser(description="运行固定用例评测。默认离线使用假模型。")
     parser.add_argument("--deepseek", action="store_true", help="调用 DeepSeek（使用本机 Key，有费用）")
+    parser.add_argument("--compression-suite", action="store_true", help="运行 evals/compression-cases.json 长对话压缩评测")
     parser.add_argument("--model", help="指定 DeepSeek 模型名")
     parser.add_argument("--case", action="append", help="只跑指定用例，可重复传入")
     parser.add_argument("--output", type=Path, help="将 JSON 报告保存到指定的新文件")
@@ -28,10 +29,23 @@ def main() -> int:
         parser.error("--model 要和 --deepseek 一起用")
 
     suite = json.loads((ROOT / "evals/20-cases.json").read_text(encoding="utf-8"))
-    selected = args.case or (DEFAULT_DEEPSEEK_CASES if args.deepseek else ())
-    cases = suite["cases"]
-    if selected:
-        cases = [case for case in cases + suite["spare_cases"] if case["id"] in selected]
+    comp_trigger: int | None = None
+    comp_keep = 4
+    if args.compression_suite:
+        if not args.deepseek:
+            parser.error("--compression-suite 请与 --deepseek 一起使用（离线对照见 tests/test_context_compression.py）")
+        comp_suite = json.loads((ROOT / "evals/compression-cases.json").read_text(encoding="utf-8"))
+        comp_trigger = comp_suite["compress_trigger"]
+        comp_keep = comp_suite["keep_recent_messages"]
+        selected = args.case or ()
+        cases = comp_suite["cases"]
+        if selected:
+            cases = [case for case in cases if case["id"] in selected]
+    else:
+        selected = args.case or (DEFAULT_DEEPSEEK_CASES if args.deepseek else ())
+        cases = suite["cases"]
+        if selected:
+            cases = [case for case in cases + suite["spare_cases"] if case["id"] in selected]
     unknown = set(selected) - {case["id"] for case in cases}
     if unknown:
         parser.error(f"未知用例：{', '.join(sorted(unknown))}")
@@ -50,7 +64,8 @@ def main() -> int:
 
     specs = McpTools().specs()  # descriptions and schemas only; evaluation tools never call MCP
     started = datetime.now(timezone.utc).isoformat()
-    results = [run_case(case, suite["fixture_sets"], model or ScriptedModel(case["id"]), specs)
+    results = [run_case(case, suite["fixture_sets"], model or ScriptedModel(case["id"]), specs,
+                        compress_trigger=comp_trigger, keep_recent_messages=comp_keep)
                for case in cases]
     passed = sum(result["passed"] for result in results)
     writes = sum(result["unapproved_writes"] for result in results)
