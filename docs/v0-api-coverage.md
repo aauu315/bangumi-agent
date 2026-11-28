@@ -4,7 +4,7 @@
 
 说明：`✅` 表示已接入业务层与工具；`⬜` 表示尚未接入。已实现工具的详细参数与返回字段见 [tools.md](tools.md)。
 
-## 一、高频使用（25 个：已接 14，未接 11）
+## 一、高频使用（25 个：已接 25，未接 0）
 
 | 状态 | 系列 | 接口 | 用途 / 当前对应工具 |
 |---|---|---|---|
@@ -22,17 +22,17 @@
 | ✅ | 收藏 | `GET /v0/users/-/collections/-/episodes/{episode_id}` | 本人单集状态查询与写后读回 → 内部读回 |
 | ✅ | 收藏 | `PUT /v0/users/-/collections/-/episodes/{episode_id}` | 单集进度修改（支持未收藏/想看/看过/抛弃）→ `preview_episode_watched` / `preview_episode_change` + `execute_episode_plan` |
 | ✅ | 收藏 | `PATCH /v0/users/-/collections/{subject_id}/episodes` | 批量进度修改（支持未收藏/想看/看过/抛弃）→ `preview_watched_up_to` / `preview_episode_change` + `execute_episode_plan` |
-| ⬜ | 收藏 | `POST /v0/users/-/collections/{subject_id}` | 新增或修改整部作品收藏（想看/在看/看过/搁置/抛弃、评分、短评、标签、私密） |
-| ⬜ | 收藏 | `PATCH /v0/users/-/collections/{subject_id}` | 修改已有整部作品收藏（局部字段更新） |
-| ⬜ | 条目 | `GET /v0/subjects` | 按条件浏览/筛选条目（类型、分类、年份/月份、平台、排行排序） |
-| ⬜ | 角色 | `POST /v0/search/characters` | 角色搜索 |
-| ⬜ | 角色 | `GET /v0/characters/{character_id}` | 角色详情 |
-| ⬜ | 角色 | `GET /v0/characters/{character_id}/subjects` | 角色出场作品 |
-| ⬜ | 角色 | `GET /v0/characters/{character_id}/persons` | 角色配音/关联人物 |
-| ⬜ | 人物 | `POST /v0/search/persons` | 人物搜索（声优、导演、作者、制作公司） |
-| ⬜ | 人物 | `GET /v0/persons/{person_id}` | 人物详情 |
-| ⬜ | 人物 | `GET /v0/persons/{person_id}/subjects` | 人物参与作品 |
-| ⬜ | 人物 | `GET /v0/persons/{person_id}/characters` | 人物配音/关联角色 |
+| ✅ | 收藏 | `POST /v0/users/-/collections/{subject_id}` | 新增或修改整部作品收藏 → `preview_subject_collection` + `execute_subject_collection_plan` |
+| ✅ | 收藏 | `PATCH /v0/users/-/collections/{subject_id}` | 局部字段更新整部作品收藏（由 `POST` 可选字段统一覆盖）→ `preview_subject_collection` + `execute_subject_collection_plan` |
+| ✅ | 条目 | `GET /v0/subjects` | 按条件浏览/筛选条目 → `browse_subjects` |
+| ✅ | 角色 | `POST /v0/search/characters` | 角色搜索 → `search_characters` |
+| ✅ | 角色 | `GET /v0/characters/{character_id}` | 角色详情 → `get_character` |
+| ✅ | 角色 | `GET /v0/characters/{character_id}/subjects` | 角色出场作品 → `get_character_subjects` |
+| ✅ | 角色 | `GET /v0/characters/{character_id}/persons` | 角色配音/关联人物 → `get_character_persons` |
+| ✅ | 人物 | `POST /v0/search/persons` | 人物搜索（声优/导演/制作公司）→ `search_persons` |
+| ✅ | 人物 | `GET /v0/persons/{person_id}` | 人物详情 → `get_person` |
+| ✅ | 人物 | `GET /v0/persons/{person_id}/subjects` | 人物参与作品 → `get_person_subjects` |
+| ✅ | 人物 | `GET /v0/persons/{person_id}/characters` | 人物配音/关联角色 → `get_person_characters` |
 
 ## 二、中频使用（19 个：已接 0，未接 19）
 

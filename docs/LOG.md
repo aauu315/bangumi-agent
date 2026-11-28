@@ -1447,6 +1447,22 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 - 公开匿名 API 实测（2026-11-28，条目 253《星际牛仔》与 `/calendar`）：`search_subjects("星际牛仔")` 与 `get_subject(253)` 均返回 `meta_tags: ['科幻', 'TV', '日本', '原创']` 及带计数的 `tags`（前 3 项：渡边信一郎、菅野洋子、星际牛仔）；`McpTools().run("get_subject", {"subject_id": 253})` 与 `get_subject(253)` 返回完全一致。
 - 未验证范围：未重启 Antigravity MCP 进程后在客户端对话中再次重测新工具描述；待下次重启/刷新 MCP 进程时自动生效。
 
+## S3-09
+
+日期：2026-11-28。类型：产出卡（助手实现与离线验收）。
+
+### 实际改动与产物
+- 修改 `src/bangumi_agent/api_client.py`：新增 `browse_subjects`、`search_characters`、`get_character`、`get_character_subjects`、`get_character_persons`、`search_persons`、`get_person`、`get_person_subjects`、`get_person_characters` 共 9 个只读高频函数。
+- 新增 `src/bangumi_agent/subject_collection.py`（纯标准库，已加入 Android 打包白名单）：在 `state/progress.sqlite3` 中建立独立表 `subject_collection_plans`，实现 `SubjectCollectionPreview`、`SubjectCollectionStore`、`BangumiCollectionWriter`（`POST /v0/users/-/collections/{subject_id}`）、`SubjectCollectionExecutionService` 与 `collection_approval_message`。
+- 修改 `src/bangumi_agent/approval_mode.py`：将 `search_characters`、`get_character`、`search_persons`、`get_person` 加入外部不可信文本列表，保持信任模式下的提示注入降级保护。
+- 修改 `src/bangumi_agent/mcp_server.py`、`agent/tool_registry.py`、`agent/events.py`：注册 9 个只读工具及 `preview_subject_collection`、`execute_subject_collection_plan`（共 25 个 MCP 工具；独立 Agent `AGENT_TOOLS` 仅暴露只读与预览工具，不暴露执行工具）。
+- 更新 `docs/tools.md`、`docs/v0-api-coverage.md`（高频 25/25 全部标记完成）、`docs/PLAN.md`、`PROJECT_STATUS.json`；新增 `tests/test_s3_09_tools.py`，更新 `tests/test_mcp_tools.py`。
+
+### 验证命令与结果
+- `.venv\Scripts\python.exe -m unittest discover -s tests` → 224 项全部通过（含新增 `test_s3_09_tools.py` 6 项，原有 218 项无回归）。
+- `.venv\Scripts\pyright.exe` → `0 errors, 0 warnings, 0 informations`。
+- 未验证范围：尚未用真实 Bangumi 账号执行整部作品收藏的真实 `POST /v0/users/-/collections/{subject_id}` 写入；待用户在日常使用中按需实测。
+
 ## S8-01
 
 ### 2026-11-05 · 私有 API 文档的初步调查（维护对话）
@@ -1461,6 +1477,11 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 - `PATCH /p1/collections/episodes/{episodeID}` 的 `batch` 字段说明是“看到当前章节”，即网页按钮对应的接口；S3-07 已用公开 API 的批量修改实现同样效果。
 
 ## 开发流水
+
+## 2026-11-28 · S3-09 完成（公开 v0 高频工具与条目收藏修改）
+
+- 补齐公开 v0 全部高频未接接口（`browse_subjects`、角色搜索/详情/作品/人物、人物搜索/详情/作品/角色），并新增 `subject_collection.py` 实现整部作品收藏修改（状态/评分/短评/个人标签/私密），复用预览→确认/信任模式→冲突检查→写入→读回状态机；将含外部自由文本的角色/人物工具加入提示注入污点列表。
+- 同步更新 `mcp_server.py`（共 25 个 MCP 工具）、`agent/tool_registry.py`、`agent/events.py`、Android 白名单、`docs/tools.md`、`docs/v0-api-coverage.md`（高频 25/25 全部完成）；224 项单元测试全部通过，pyright 0 报错。S3-09 done，下一步 S4-07。详见 S3-09 节。
 
 ## 2026-11-28 · S1-05 完成（补齐作品标签查询）与补记 S4-06 真实实测
 

@@ -319,3 +319,244 @@ def get_subject_relations(subject_id: int) -> dict:
             for row in _request_list(f"/v0/subjects/{subject_id}/subjects")]
     return {"total": len(rows), "data": rows}
 
+
+def _short_text(value, limit: int = 160) -> str:
+    if not isinstance(value, str):
+        return ""
+    text = " ".join(value.split())
+    return text if len(text) <= limit else text[:limit] + "…"
+
+
+def browse_subjects(
+    subject_type: int = 2,
+    cat: int | None = None,
+    sort: str | None = None,
+    year: int | None = None,
+    month: int | None = None,
+    platform: str | None = None,
+    series: bool | None = None,
+    limit: int = 10,
+    offset: int = 0,
+) -> dict:
+    """按条件浏览公开条目（GET /v0/subjects），适合按类型、年份/月份、排序筛选作品。"""
+    if type(subject_type) is not int or subject_type not in (1, 2, 3, 4, 6):
+        raise ValueError("subject_type 必须是 1书籍、2动画、3音乐、4游戏、6三次元之一")
+    if cat is not None and (type(cat) is not int or cat < 0):
+        raise ValueError("cat 必须是非负整数")
+    if sort is not None and sort not in ("date", "rank"):
+        raise ValueError("sort 只能是 date 或 rank")
+    if year is not None and (type(year) is not int or not 1900 <= year <= 2100):
+        raise ValueError("year 必须是 1900 到 2100 的整数")
+    if month is not None and (type(month) is not int or not 1 <= month <= 12):
+        raise ValueError("month 必须是 1 到 12 的整数")
+    if type(limit) is not int or not 1 <= limit <= 20:
+        raise ValueError("limit 必须是 1 到 20 的整数")
+    if type(offset) is not int or offset < 0:
+        raise ValueError("offset 必须是非负整数")
+
+    params: dict[str, object] = {"type": subject_type, "limit": limit, "offset": offset}
+    if cat is not None:
+        params["cat"] = cat
+    if sort is not None:
+        params["sort"] = sort
+    if year is not None:
+        params["year"] = year
+    if month is not None:
+        params["month"] = month
+    if isinstance(platform, str) and platform.strip():
+        params["platform"] = platform.strip()
+    if series is not None:
+        params["series"] = "true" if series else "false"
+
+    result = _request_json("/v0/subjects?" + urlencode(params))
+    data = result.get("data")
+    total = result.get("total")
+    if not isinstance(data, list) or type(total) is not int:
+        raise BangumiApiError("浏览条目响应缺少 data 或 total")
+    rows = []
+    for item in data:
+        if not isinstance(item, dict) or type(item.get("id")) is not int:
+            raise BangumiApiError("浏览条目响应包含无效条目")
+        raw_rating = item.get("rating")
+        rating: dict = raw_rating if isinstance(raw_rating, dict) else {}
+        rows.append({
+            "id": item["id"],
+            "name": item.get("name"),
+            "name_cn": item.get("name_cn"),
+            "type": item.get("type"),
+            "date": item.get("date"),
+            "score": rating.get("score"),
+            "rank": rating.get("rank") if rating.get("rank") is not None else item.get("rank"),
+            "meta_tags": _normalize_meta_tags(item.get("meta_tags")),
+            "tags": _normalize_tags(item.get("tags"), limit=10),
+            "url": f"https://bgm.tv/subject/{item['id']}",
+        })
+    next_offset = offset + len(rows)
+    return {
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "next_offset": next_offset if next_offset < total else None,
+        "data": rows,
+    }
+
+
+def search_characters(keyword: str, limit: int = 10, offset: int = 0) -> dict:
+    """按关键词搜索角色（POST /v0/search/characters）。"""
+    if not isinstance(keyword, str) or not keyword.strip():
+        raise ValueError("keyword 不能为空")
+    if type(limit) is not int or not 1 <= limit <= 20:
+        raise ValueError("limit 必须是 1 到 20 的整数")
+    if type(offset) is not int or offset < 0:
+        raise ValueError("offset 必须是非负整数")
+    path = "/v0/search/characters?" + urlencode({"limit": limit, "offset": offset})
+    result = _request_json(path, body={"keyword": keyword.strip()})
+    data = result.get("data")
+    total = result.get("total")
+    if not isinstance(data, list) or type(total) is not int:
+        raise BangumiApiError("角色搜索响应缺少 data 或 total")
+    rows = []
+    for item in data:
+        if not isinstance(item, dict) or type(item.get("id")) is not int:
+            raise BangumiApiError("角色搜索响应包含无效角色")
+        rows.append({
+            "character_id": item["id"],
+            "name": item.get("name"),
+            "type": item.get("type"),
+            "summary": _short_text(item.get("summary")),
+            "url": f"https://bgm.tv/character/{item['id']}",
+        })
+    next_offset = offset + len(rows)
+    return {
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "next_offset": next_offset if next_offset < total else None,
+        "data": rows,
+    }
+
+
+def get_character(character_id: int) -> dict:
+    """按角色 ID 查询角色详情（GET /v0/characters/{character_id}）。"""
+    _positive_id(character_id, "character_id")
+    item = _request_json(f"/v0/characters/{character_id}")
+    if item.get("id") != character_id or not isinstance(item.get("name"), str) or not item["name"]:
+        raise BangumiApiError("角色详情响应中的 ID 或名称不符合预期")
+    fields = ("name", "type", "summary", "gender", "birth_year", "birth_mon", "birth_day", "blood_type")
+    return {
+        "character_id": character_id,
+        **{key: item.get(key) for key in fields},
+        "url": f"https://bgm.tv/character/{character_id}",
+    }
+
+
+def get_character_subjects(character_id: int, limit: int = 20, offset: int = 0) -> dict:
+    """查询角色出场或关联的作品（GET /v0/characters/{character_id}/subjects）。"""
+    _positive_id(character_id, "character_id")
+    rows = [{
+        "subject_id": row.get("id"),
+        "name": row.get("name"),
+        "name_cn": row.get("name_cn"),
+        "staff": row.get("staff"),
+        "url": f"https://bgm.tv/subject/{row.get('id')}",
+    } for row in _request_list(f"/v0/characters/{character_id}/subjects")]
+    return _window(rows, limit, offset, 50)
+
+
+def get_character_persons(character_id: int, limit: int = 20, offset: int = 0) -> dict:
+    """查询角色的配音演员或关联人物（GET /v0/characters/{character_id}/persons）。"""
+    _positive_id(character_id, "character_id")
+    rows = [{
+        "person_id": row.get("id"),
+        "name": row.get("name"),
+        "subject_id": row.get("subject_id"),
+        "subject_name": row.get("subject_name"),
+        "subject_name_cn": row.get("subject_name_cn"),
+        "staff": row.get("staff"),
+        "url": f"https://bgm.tv/person/{row.get('id')}",
+    } for row in _request_list(f"/v0/characters/{character_id}/persons")]
+    return _window(rows, limit, offset, 50)
+
+
+def search_persons(keyword: str, career: list[str] | None = None, limit: int = 10, offset: int = 0) -> dict:
+    """按关键词搜索人物/声优/制作公司（POST /v0/search/persons）。"""
+    if not isinstance(keyword, str) or not keyword.strip():
+        raise ValueError("keyword 不能为空")
+    if type(limit) is not int or not 1 <= limit <= 20:
+        raise ValueError("limit 必须是 1 到 20 的整数")
+    if type(offset) is not int or offset < 0:
+        raise ValueError("offset 必须是非负整数")
+    body: dict[str, object] = {"keyword": keyword.strip()}
+    if career is not None:
+        cleaned = [c.strip() for c in career if isinstance(c, str) and c.strip()]
+        if cleaned:
+            body["filter"] = {"career": cleaned}
+    path = "/v0/search/persons?" + urlencode({"limit": limit, "offset": offset})
+    result = _request_json(path, body=body)
+    data = result.get("data")
+    total = result.get("total")
+    if not isinstance(data, list) or type(total) is not int:
+        raise BangumiApiError("人物搜索响应缺少 data 或 total")
+    rows = []
+    for item in data:
+        if not isinstance(item, dict) or type(item.get("id")) is not int:
+            raise BangumiApiError("人物搜索响应包含无效人物")
+        rows.append({
+            "person_id": item["id"],
+            "name": item.get("name"),
+            "type": item.get("type"),
+            "career": item.get("career") if isinstance(item.get("career"), list) else [],
+            "summary": _short_text(item.get("short_summary") or item.get("summary")),
+            "url": f"https://bgm.tv/person/{item['id']}",
+        })
+    next_offset = offset + len(rows)
+    return {
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "next_offset": next_offset if next_offset < total else None,
+        "data": rows,
+    }
+
+
+def get_person(person_id: int) -> dict:
+    """按人物 ID 查询声优/制作人/公司详情（GET /v0/persons/{person_id}）。"""
+    _positive_id(person_id, "person_id")
+    item = _request_json(f"/v0/persons/{person_id}")
+    if item.get("id") != person_id or not isinstance(item.get("name"), str) or not item["name"]:
+        raise BangumiApiError("人物详情响应中的 ID 或名称不符合预期")
+    fields = ("name", "type", "career", "summary", "gender", "birth_year", "birth_mon", "birth_day")
+    return {
+        "person_id": person_id,
+        **{key: item.get(key) for key in fields},
+        "url": f"https://bgm.tv/person/{person_id}",
+    }
+
+
+def get_person_subjects(person_id: int, limit: int = 20, offset: int = 0) -> dict:
+    """查询人物参与的作品（GET /v0/persons/{person_id}/subjects）。"""
+    _positive_id(person_id, "person_id")
+    rows = [{
+        "subject_id": row.get("id"),
+        "name": row.get("name"),
+        "name_cn": row.get("name_cn"),
+        "staff": row.get("staff"),
+        "url": f"https://bgm.tv/subject/{row.get('id')}",
+    } for row in _request_list(f"/v0/persons/{person_id}/subjects")]
+    return _window(rows, limit, offset, 50)
+
+
+def get_person_characters(person_id: int, limit: int = 20, offset: int = 0) -> dict:
+    """查询人物配音或关联的角色（GET /v0/persons/{person_id}/characters）。"""
+    _positive_id(person_id, "person_id")
+    rows = [{
+        "character_id": row.get("id"),
+        "name": row.get("name"),
+        "subject_id": row.get("subject_id"),
+        "subject_name": row.get("subject_name"),
+        "subject_name_cn": row.get("subject_name_cn"),
+        "staff": row.get("staff"),
+        "url": f"https://bgm.tv/character/{row.get('id')}",
+    } for row in _request_list(f"/v0/persons/{person_id}/characters")]
+    return _window(rows, limit, offset, 50)
+

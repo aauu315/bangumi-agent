@@ -14,8 +14,8 @@
   "current_task": "S4-07",
   "next_task": "S4-07",
   "next_action": "开工 S4-07（产出卡）：按移植包 D 在 agent/session.py 实现上下文压缩（保留最近消息与工具调用配对、写入状态由程序记录重写、新增压缩事件），完成后即可进入 S5 本地 APK。",
-  "implementation_baseline": "已实现：匿名搜索/详情（含 meta_tags 与带计数 tags）/章节/角色/人物/关联/每日放送查询；本人身份、收藏、章节状态只读查询；单集、看到第 N 集和任意目标状态的章节修改，均走预览→人工确认（命令行或 MCP 弹窗）→执行→读回；可选本地信任模式（S4-06：默认逐项确认，本地配置开启后可跳过确认，保留过期/冲突/单次消费/读回与留痕，并在读过外部自由文本时自动降级防提示注入，已在 Antigravity 2.0 实测真实写入与关闭拦截）；MCP 工具（14 个，模型不能代替用户确认或开关信任模式）；Android 实验 APK（Chaquopy 共享 Python）；Agent 内部消息类型、工具循环、工具执行层、Anthropic 格式转换层、事件、会话层（取消、用户确认、信任模式、上下文限额）与 20 例评测。未实现：上下文压缩（S4-07）、OpenAI 格式转换层（S4-05）、产品化手机界面（S5）、FastAPI（S6）、LangGraph（S4-04）。",
-  "last_update_summary": "2026-11-28 S1-05 验收完成（搜索与详情补齐 meta_tags/tags，218 项测试通过、公开 API 与 McpTools 核对通过）；补记 Antigravity 2.0 信任模式真实实测；下一卡 S4-07。",
+  "implementation_baseline": "已实现：公开 v0 高频 25 项接口全覆盖（搜索/详情含标签/按条件浏览/章节/角色与人物搜索详情关联/每日放送、本人身份与收藏及章节只读、章节单集与批量进度修改、整部作品收藏状态/评分/短评/标签/私密修改），写入均走预览→确认（命令行/MCP 弹窗或本地信任模式+提示注入降级）→冲突检查→执行→读回；MCP 工具 25 个；Android 实验 APK（Chaquopy 共享 Python）；Agent 内部消息类型、工具循环、工具执行层、Anthropic 格式转换层、事件、会话层（取消、用户确认、信任模式、上下文限额）与 20 例评测。未实现：上下文压缩（S4-07）、OpenAI 格式转换层（S4-05）、产品化手机界面（S5）、FastAPI（S6）、LangGraph（S4-04）。",
+  "last_update_summary": "2026-11-28 S3-09 验收完成：补齐公开 v0 全部高频只读工具与整部作品收藏修改（25 个 MCP 工具，高频 25/25 覆盖），224 项离线测试通过、pyright 0 报错；下一卡 S4-07。",
   "next_session": {
     "goal": "S4-07 上下文压缩",
     "timebox": "见 PLAN S4-07 卡（约 2–3h）",
@@ -214,6 +214,16 @@
       "learning": "can_modify",
       "blocker": null,
       "learning_scope": "亲手写 ProgressPreview.create_change（校验、读状态、分出要改和要跳过的集、保存草稿）并改规则；迁移、写入器和 MCP 工具由助手写。"
+    },
+    {
+      "id": "S3-09",
+      "status": "done",
+      "evidence": [
+        "docs/LOG.md#s3-09",
+        "tests/test_s3_09_tools.py"
+      ],
+      "learning": "not_applicable",
+      "blocker": null
     },
     {
       "id": "S4-01",

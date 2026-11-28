@@ -13,14 +13,24 @@ from bangumi_agent.api_client import BangumiApiError
 from bangumi_agent.mcp_server import mcp
 
 
+EXPECTED_TOOLS = {
+    "search_subjects", "get_subject", "browse_subjects",
+    "get_episodes", "get_calendar",
+    "get_subject_characters", "get_subject_persons", "get_subject_relations",
+    "search_characters", "get_character", "get_character_subjects", "get_character_persons",
+    "search_persons", "get_person", "get_person_subjects", "get_person_characters",
+    "get_my_collections", "get_my_collection", "get_my_episode_states",
+    "preview_episode_watched", "preview_watched_up_to", "preview_episode_change", "execute_episode_plan",
+    "preview_subject_collection", "execute_subject_collection_plan",
+}
+
+
 class McpToolsTest(unittest.TestCase):
     def test_tool_discovery_and_calls(self):
         async def exercise():
             async with Client(mcp) as client:
                 tools = (await client.list_tools()).tools
-                self.assertEqual({tool.name for tool in tools}, {"search_subjects", "get_subject", "preview_episode_watched", "execute_episode_plan",
-    "get_episodes", "get_calendar", "get_subject_characters", "get_subject_persons", "get_subject_relations",
-    "get_my_collections", "get_my_collection", "get_my_episode_states", "preview_watched_up_to", "preview_episode_change"})
+                self.assertEqual({tool.name for tool in tools}, EXPECTED_TOOLS)
                 search_schema = next(tool.input_schema for tool in tools if tool.name == "search_subjects")#next: find the first suitable result
                 self.assertIn("keyword", search_schema["required"])
 
@@ -92,9 +102,7 @@ class McpToolsTest(unittest.TestCase):
             )
             async with Client(server) as client:
                 tools = (await client.list_tools()).tools
-                self.assertEqual({tool.name for tool in tools}, {"search_subjects", "get_subject", "preview_episode_watched", "execute_episode_plan",
-    "get_episodes", "get_calendar", "get_subject_characters", "get_subject_persons", "get_subject_relations",
-    "get_my_collections", "get_my_collection", "get_my_episode_states", "preview_watched_up_to", "preview_episode_change"})
+                self.assertEqual({tool.name for tool in tools}, EXPECTED_TOOLS)
                 result = await client.call_tool("get_subject", {"subject_id": 0})
                 self.assertTrue(result.is_error)
 

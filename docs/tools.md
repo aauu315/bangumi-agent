@@ -10,11 +10,20 @@
 |---|---|---|---|---|
 | `search_subjects` | 按关键词找条目 ID | 否 | keyword, limit, offset | id, name, name_cn, type, meta_tags, tags(name, count，前 10 个), url |
 | `get_subject` | 条目详情与标签 | 否 | subject_id | 名称、类型、简介、日期、集数、评分、排名、图片、meta_tags、tags(name, count，前 20 个)、url |
+| `browse_subjects` | 按类型/年份/月份/排序浏览条目 | 否 | subject_type=2, cat, sort(date/rank), year, month, platform, series, limit, offset | id, name, name_cn, type, date, score, rank, meta_tags, tags(前 10 个), url |
 | `get_episodes` | 章节列表，把“第几集”换成章节 ID | 否 | subject_id, limit, offset, episode_type=0, include_summary=false | episode_id, episode_type, sort, ep, name, name_cn, airdate, duration；可选 summary |
 | `get_calendar` | 某天放送的动画 | 否 | weekday（不传为今天） | weekday, weekday_cn；subject_id, name, name_cn, air_date, score, url（不含标签；需按标签筛选时按 subject_id 查 `get_subject`） |
 | `get_subject_characters` | 角色和配音演员 | 否 | subject_id, limit, offset | character_id, name, relation, actors(person_id, name) |
 | `get_subject_persons` | 制作人员 | 否 | subject_id, relation, limit, offset | person_id, name, relation, eps |
 | `get_subject_relations` | 续作、前传、原作等 | 否 | subject_id | subject_id, name, name_cn, relation, type, url |
+| `search_characters` | 按关键词搜角色 | 否 | keyword, limit, offset | character_id, name, type, summary(简短), url |
+| `get_character` | 角色详情 | 否 | character_id | character_id, name, type, summary, gender, 生日, blood_type, url |
+| `get_character_subjects` | 角色出场/关联作品 | 否 | character_id, limit, offset | subject_id, name, name_cn, staff, url |
+| `get_character_persons` | 角色配音/关联人物 | 否 | character_id, limit, offset | person_id, name, subject_id, subject_name, subject_name_cn, staff, url |
+| `search_persons` | 按关键词搜声优/制作人/公司 | 否 | keyword, career, limit, offset | person_id, name, type, career, summary(简短), url |
+| `get_person` | 人物/公司详情 | 否 | person_id | person_id, name, type, career, summary, gender, 生日, url |
+| `get_person_subjects` | 人物参与作品 | 否 | person_id, limit, offset | subject_id, name, name_cn, staff, url |
+| `get_person_characters` | 人物配音/关联角色 | 否 | person_id, limit, offset | character_id, name, subject_id, subject_name, subject_name_cn, staff, url |
 | `get_my_collections` | 本人收藏列表 | 是 | collection_type=3, subject_type=2, limit, offset, include_comment=false | subject_id, name, name_cn, ep_status, vol_status, url；可选 comment, rate, tags, private |
 | `get_my_collection` | 本人对某部作品的收藏记录 | 是 | subject_id | subject_id, type, name, ep_status, vol_status, comment, rate, tags, private, url |
 | `get_my_episode_states` | 本人每集观看状态 | 是 | subject_id, limit, offset, episode_type=0, include_summary=false | episode_id, type（观看状态）, episode_type（章节种类）, sort, ep, name, name_cn；可选 summary |
@@ -29,9 +38,11 @@
 | `preview_watched_up_to` | 建“看到第 N 集”的本地草稿 | 是 | 程序按规则选集：只算本篇，未收藏和想看改成看过，已看过、已抛弃跳过；只写本地 SQLite |
 | `preview_episode_change` | 建把指定几集改成某状态的本地草稿，撤销也用它 | 是 | episode_ids 为 1～50 个章节 ID（可含 OP、SP），target_state 为 0～3；不属于该作品则整份拒绝，已是目标状态的跳过；作品要已收藏，抛弃等状态也可以改；只写本地 SQLite |
 | `execute_episode_plan` | 确认后执行草稿 | 是 | 只接收 plan_id；默认由客户端弹窗让用户本人确认后才写入；若用户在本地显式开启信任模式（`progress_preview.py trust-mode on`），跳过弹窗直接执行，仍保留过期、冲突、单次消费与写后读回检查；弹窗显示条目收藏状态（旧计划显示未记录）；Claude 桌面版 Code 页默认不弹窗 |
+| `preview_subject_collection` | 建整部作品收藏修改草稿 | 是 | 支持修改或新增 collection_type（1～5）、rate（0～10）、comment、tags、private；未传字段保持原样；只写本地 SQLite，不改 Bangumi |
+| `execute_subject_collection_plan` | 确认后执行整部作品收藏修改草稿 | 是 | 只接收 plan_id；共用默认弹窗确认与本地信任模式，执行 `POST /v0/users/-/collections/{subject_id}` 并读回核对 |
 
 修改章节状态会在本人时间线留下动态（2026-11-05 用户实测有）；服务端代码显示改回未收藏时不写，这一点未实测。
 
-## 还没实现的写入类工具
+## 公开 API 覆盖清单
 
-条目级操作（想看、抛弃整部作品、评分、短评）接口不同，需要另一个预览工具，尚无对应的卡。全部公开 v0 接口的覆盖清单见 [v0-api-coverage.md](v0-api-coverage.md)。
+全部 55 个公开 v0 接口（+ `/calendar`）的覆盖状态见 [v0-api-coverage.md](v0-api-coverage.md)。高频 25 个接口已全部接入。

@@ -382,5 +382,232 @@ def get_my_episode_states(
                                                        include_summary)
 
 
+def _collection_preview():
+    from pathlib import Path
+    from .subject_collection import SubjectCollectionPreview, SubjectCollectionStore
+
+    root = Path(__file__).resolve().parents[2]
+    return SubjectCollectionPreview(_account_client(), SubjectCollectionStore(root / "state/progress.sqlite3"))
+
+
+def _collection_execution_service():
+    from pathlib import Path
+    from .account_client import AccountClient
+    from .settings import Settings
+    from .subject_collection import (
+        BangumiCollectionWriter,
+        SubjectCollectionExecutionService,
+        SubjectCollectionStore,
+    )
+
+    root = Path(__file__).resolve().parents[2]
+    settings = Settings.from_token_file(root / ".secrets/bangumi-token.txt")
+    return SubjectCollectionExecutionService(
+        AccountClient(settings),
+        SubjectCollectionStore(root / "state/progress.sqlite3"),
+        BangumiCollectionWriter(settings),
+    )
+
+
+def _ask_user_collection(plan_id: str, ctx: Context) -> Elicit[EpisodeApproval] | EpisodeApproval:
+    """Runs before execute_subject_collection_plan. Shares approval_mode with episode plans."""
+    from .approval_mode import decide_approval
+    from .subject_collection import collection_approval_message
+
+    decision = decide_approval("progress_write", _approval_mode())
+    if decision.decision == "allow":
+        with _safe_tool_errors():
+            _collection_execution_service().plan_for_approval(plan_id)
+        return EpisodeApproval(confirm=True)
+    if decision.decision == "deny":
+        raise ToolError(decision.reason)
+    capabilities = ctx.client_capabilities
+    popup = capabilities.elicitation if capabilities else None
+    if popup is None or (popup.form is None and popup.url is not None):
+        raise ToolError(NO_POPUP)
+    with _safe_tool_errors():
+        plan = _collection_execution_service().plan_for_approval(plan_id)
+    return Elicit(collection_approval_message(plan), EpisodeApproval)
+
+
+CharacterId = Annotated[int, Field(description="角色ID，来自search_characters或get_subject_characters", gt=0)]
+PersonId = Annotated[int, Field(description="人物ID（声优/导演/制作公司等），来自search_persons或get_subject_persons", gt=0)]
+
+
+@mcp.tool()
+def browse_subjects(
+    subject_type: Annotated[int, Field(description="条目类型：1书籍、2动画、3音乐、4游戏、6三次元")] = 2,
+    cat: Annotated[int | None, Field(description="条目细分分类编号，可不传", ge=0)] = None,
+    sort: Annotated[str | None, Field(description="排序方式：date（按日期）或 rank（按排名）")] = None,
+    year: Annotated[int | None, Field(description="年份，例如 2026", ge=1900, le=2100)] = None,
+    month: Annotated[int | None, Field(description="月份，1～12", ge=1, le=12)] = None,
+    platform: Annotated[str | None, Field(description="平台，仅游戏类型有效，例如 PC、Switch")] = None,
+    series: Annotated[bool | None, Field(description="是否系列，仅书籍类型有效")] = None,
+    limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=20)] = 10,
+    offset: Offset = 0,
+) -> dict:
+    """按类型、年份/月份、平台和排序浏览公开条目，用于“2026年1月有哪些动画”“动画排行榜前10”。
+
+    按关键词找具体作品请用search_subjects。
+    返回total、limit、offset、next_offset和data；每项含id、name、name_cn、type、date、score、rank、
+    meta_tags、tags（前10个）和url。本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.browse_subjects, subject_type, cat, sort, year, month, platform,
+                        series, limit, offset)
+
+
+@mcp.tool()
+def search_characters(
+    keyword: Annotated[str, Field(description="角色搜索关键词，不能是空白")],
+    limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=20)] = 10,
+    offset: Offset = 0,
+) -> dict:
+    """按关键词搜索公开角色，用于尚不知道角色ID时查找角色候选。
+
+    返回total、limit、offset、next_offset和data；每项含character_id、name、type、summary（简短简介）和url。
+    查某部作品的角色列表请用get_subject_characters。本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.search_characters, keyword, limit, offset)
+
+
+@mcp.tool()
+def get_character(character_id: CharacterId) -> dict:
+    """按角色ID查询角色详情，用于“这个角色是谁”“角色简介和生日”。
+
+    返回character_id、name、type、summary、gender、birth_year、birth_mon、birth_day、blood_type和url。
+    查出场作品用get_character_subjects，查配音演员用get_character_persons。本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_character, character_id)
+
+
+@mcp.tool()
+def get_character_subjects(
+    character_id: CharacterId,
+    limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
+    offset: Offset = 0,
+) -> dict:
+    """查询角色出场或关联的作品列表，用于“这个角色在哪几部作品里出现过”。
+
+    返回total、next_offset和data；每项含subject_id、name、name_cn、staff（主角/配角等）和url。
+    本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_character_subjects, character_id, limit, offset)
+
+
+@mcp.tool()
+def get_character_persons(
+    character_id: CharacterId,
+    limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
+    offset: Offset = 0,
+) -> dict:
+    """查询角色的配音演员和关联人物，用于“这个角色是谁配音的”。
+
+    返回total、next_offset和data；每项含person_id、name、subject_id、subject_name、subject_name_cn、staff和url。
+    本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_character_persons, character_id, limit, offset)
+
+
+@mcp.tool()
+def search_persons(
+    keyword: Annotated[str, Field(description="人物或公司搜索关键词，不能是空白")],
+    career: Annotated[list[str] | None, Field(description="可选职业筛选，如 ['seiyu']、['director']、['producer']")] = None,
+    limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=20)] = 10,
+    offset: Offset = 0,
+) -> dict:
+    """按关键词搜索声优、导演、作者或动画制作公司等人物条目。
+
+    返回total、limit、offset、next_offset和data；每项含person_id、name、type、career、summary和url。
+    查某部作品的制作人员请用get_subject_persons。本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.search_persons, keyword, career, limit, offset)
+
+
+@mcp.tool()
+def get_person(person_id: PersonId) -> dict:
+    """按人物ID查询声优、制作人或制作公司详情。
+
+    返回person_id、name、type、career、summary、gender、birth_year、birth_mon、birth_day和url。
+    查参与作品用get_person_subjects，查配音角色用get_person_characters。本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_person, person_id)
+
+
+@mcp.tool()
+def get_person_subjects(
+    person_id: PersonId,
+    limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
+    offset: Offset = 0,
+) -> dict:
+    """查询某位导演、声优、作者或制作公司参与过的作品列表。
+
+    返回total、next_offset和data；每项含subject_id、name、name_cn、staff（职位）和url。
+    本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_person_subjects, person_id, limit, offset)
+
+
+@mcp.tool()
+def get_person_characters(
+    person_id: PersonId,
+    limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
+    offset: Offset = 0,
+) -> dict:
+    """查询某位声优配音过或关联的角色列表，用于“某某配过哪些角色”。
+
+    返回total、next_offset和data；每项含character_id、name、subject_id、subject_name、subject_name_cn、staff和url。
+    本工具只读，无需账户凭据。
+    """
+    return _public_read(api_client.get_person_characters, person_id, limit, offset)
+
+
+@mcp.tool()
+def preview_subject_collection(
+    subject_id: SubjectId,
+    collection_type: Annotated[int | None, Field(description="收藏状态：1想看、2看过、3在看、4搁置、5抛弃；不改则不传", ge=1, le=5)] = None,
+    rate: Annotated[int | None, Field(description="评分：0～10（0表示清除评分）；不改则不传", ge=0, le=10)] = None,
+    comment: Annotated[str | None, Field(description="短评内容（传空字符串可清空）；不改则不传")] = None,
+    tags: Annotated[list[str] | None, Field(description="个人标签列表（每项不能含空格，传空列表可清空）；不改则不传")] = None,
+    private: Annotated[bool | None, Field(description="是否仅自己可见；不改则不传")] = None,
+) -> dict:
+    """创建新增或修改整部作品收藏（状态、评分、短评、个人标签、私密）的本地草稿。
+
+    未传的字段保持原样不覆盖；修改单集或“看到第N集”请用章节进度工具，不要用本工具。
+    本工具只读核对当前状态并写本地SQLite，不会修改Bangumi；执行用execute_subject_collection_plan。
+    """
+    with _safe_tool_errors():
+        plan = _collection_preview().create(
+            subject_id,
+            collection_type=collection_type,
+            rate=rate,
+            comment=comment,
+            tags=tags,
+            private=private,
+        )
+        return {**plan, "remote_write_performed": False, "snapshot_only": True}
+
+
+@mcp.tool()
+def execute_subject_collection_plan(
+    plan_id: Annotated[str, Field(description="计划ID，来自preview_subject_collection")],
+    answer: Annotated[ElicitationResult[EpisodeApproval], Resolve(_ask_user_collection)],
+) -> dict:
+    """请用户确认并执行一份整部作品收藏修改草稿（状态、评分、短评、标签、私密）。
+
+    默认模式下会让客户端弹窗显示具体修改，只有用户本人确认才会写入Bangumi；
+    若用户已在本地设置开启信任模式，会跳过弹窗直接执行，但仍保留过期、冲突、单次消费和写后读回检查。
+    返回status：verified已核实；failed未生效；rejected网站状态冲突未执行；unknown结果未知请勿重试。
+    """
+    from .approval_mode import decide_approval
+
+    mode = _approval_mode()
+    if not (isinstance(answer, AcceptedElicitation) and answer.data.confirm):
+        return {"plan_id": plan_id, "popup_result": answer.action, "write_attempted": False, "approval_mode": mode}
+    popup_result = "skipped_trust_mode" if decide_approval("progress_write", mode).decision == "allow" else "accept"
+    with _safe_tool_errors():
+        return {**_collection_execution_service().approve_and_execute(plan_id), "popup_result": popup_result,
+                "write_attempted": True, "approval_mode": mode}
+
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")

@@ -26,6 +26,10 @@ KNOWN_OPERATIONS: frozenset[str] = frozenset({"read_only", "progress_write", "co
 # and my_episode_states do not return external free text and keep trust mode smooth.
 UNTRUSTED_ALWAYS_TOOLS: frozenset[str] = frozenset({
     "get_subject",
+    "search_characters",
+    "get_character",
+    "search_persons",
+    "get_person",
 })
 UNTRUSTED_TOOL_PREFIXES: tuple[str, ...] = (
     "get_blog",
