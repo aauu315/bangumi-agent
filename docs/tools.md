@@ -8,10 +8,10 @@
 
 | 工具 | 用途 | 凭据 | 主要参数 | 返回字段 |
 |---|---|---|---|---|
-| `search_subjects` | 按关键词找条目 ID | 否 | keyword, limit, offset | id, name, name_cn, type, url |
-| `get_subject` | 条目详情 | 否 | subject_id | 名称、类型、简介、日期、集数、评分、排名、图片、url |
+| `search_subjects` | 按关键词找条目 ID | 否 | keyword, limit, offset | id, name, name_cn, type, meta_tags, tags(name, count，前 10 个), url |
+| `get_subject` | 条目详情与标签 | 否 | subject_id | 名称、类型、简介、日期、集数、评分、排名、图片、meta_tags、tags(name, count，前 20 个)、url |
 | `get_episodes` | 章节列表，把“第几集”换成章节 ID | 否 | subject_id, limit, offset, episode_type=0, include_summary=false | episode_id, episode_type, sort, ep, name, name_cn, airdate, duration；可选 summary |
-| `get_calendar` | 某天放送的动画 | 否 | weekday（不传为今天） | weekday, weekday_cn；subject_id, name, name_cn, air_date, score, url |
+| `get_calendar` | 某天放送的动画 | 否 | weekday（不传为今天） | weekday, weekday_cn；subject_id, name, name_cn, air_date, score, url（不含标签；需按标签筛选时按 subject_id 查 `get_subject`） |
 | `get_subject_characters` | 角色和配音演员 | 否 | subject_id, limit, offset | character_id, name, relation, actors(person_id, name) |
 | `get_subject_persons` | 制作人员 | 否 | subject_id, relation, limit, offset | person_id, name, relation, eps |
 | `get_subject_relations` | 续作、前传、原作等 | 否 | subject_id | subject_id, name, name_cn, relation, type, url |

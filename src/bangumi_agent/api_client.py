@@ -71,6 +71,29 @@ def _window(rows: list, limit: int, offset: int, maximum: int) -> dict:
             "next_offset": next_offset if next_offset < len(rows) else None}
 
 
+def _normalize_meta_tags(raw) -> list[str]:
+    if not isinstance(raw, list):
+        return []
+    return [tag.strip() for tag in raw if isinstance(tag, str) and tag.strip()]
+
+
+def _normalize_tags(raw, *, limit: int) -> list[dict]:
+    if not isinstance(raw, list):
+        return []
+    tags: list[dict] = []
+    for row in raw:
+        if not isinstance(row, dict):
+            continue
+        name = row.get("name")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        count = row.get("count")
+        tags.append({"name": name.strip(), "count": count if type(count) is int and count >= 0 else 0})
+        if len(tags) >= limit:
+            break
+    return tags
+
+
 def search_subjects(keyword: str, limit: int = 10, offset: int = 0) -> dict:
     """按关键词搜索公开的 Bangumi 条目，返回一页候选。
 
@@ -80,7 +103,8 @@ def search_subjects(keyword: str, limit: int = 10, offset: int = 0) -> dict:
     offset：跳过的记录数，必须非负，默认 0；不是页码。
 
     返回 total、limit、offset 和 data。
-    data 中每项包含 id、name、name_cn、type、url。
+    data 中每项包含 id、name、name_cn、type、meta_tags（维基维护标签）、
+    tags（带计数的用户标签，最多前 10 个）和 url。
     搜索可能返回同名作品及不同类型条目，应结合名称和类型
     确认目标；无法确定时询问用户，再用 get_subject 查询详情。
     本工具只读，无需账户凭据，不修改收藏。
@@ -105,6 +129,8 @@ def search_subjects(keyword: str, limit: int = 10, offset: int = 0) -> dict:
             "name": item.get("name"),
             "name_cn": item.get("name_cn"),
             "type": item.get("type"),
+            "meta_tags": _normalize_meta_tags(item.get("meta_tags")),
+            "tags": _normalize_tags(item.get("tags"), limit=10),
             "url": f"https://bgm.tv/subject/{item['id']}",
         })
     return {"total": result["total"], "limit": limit, "offset": offset, "data": subjects}
@@ -116,8 +142,8 @@ def get_subject(subject_id: int) -> dict:
     subject_id：正整数条目 ID，应来自搜索结果或明确的条目链接，
     不能使用章节 ID、集数或搜索结果的数组下标代替。
 
-    返回名称、类型、简介、日期、集数、评分、图片和条目链接等字段；
-    部分字段可能为空。
+    返回名称、类型、简介、日期、集数、评分、排名、图片、meta_tags（维基维护标签）、
+    tags（带计数的用户标签，最多前 20 个）和条目链接等字段；部分字段可能为空。
     eps 和 total_episodes 是作品信息，不是本人的观看进度。
     本工具只读，无需账户凭据，不查询或修改个人收藏。
     条目不存在或请求失败时返回工具错误，不能当作查询成功。
@@ -128,7 +154,12 @@ def get_subject(subject_id: int) -> dict:
     if item.get("id") != subject_id or not isinstance(item.get("name"), str) or not item["name"]:
         raise BangumiApiError("详情响应中的条目 ID 或名称不符合预期")
     fields = ("id", "name", "name_cn", "type", "summary", "date", "eps", "total_episodes", "rating", "rank", "images")
-    return {**{key: item.get(key) for key in fields}, "url": f"https://bgm.tv/subject/{subject_id}"}
+    return {
+        **{key: item.get(key) for key in fields},
+        "meta_tags": _normalize_meta_tags(item.get("meta_tags")),
+        "tags": _normalize_tags(item.get("tags"), limit=20),
+        "url": f"https://bgm.tv/subject/{subject_id}",
+    }
 
 
 def get_episodes(subject_id: int, limit: int = 40, offset: int = 0, episode_type:int|None = None) -> dict:

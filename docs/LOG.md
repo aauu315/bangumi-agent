@@ -1425,7 +1425,27 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 - 命令：`.venv\Scripts\python.exe -m unittest discover -s tests` → 214 项全部通过（含新增 `test_approval_mode.py` 12 项，原有 202 项无回归）。
 - 命令：`.venv\Scripts\pyright.exe` → `0 errors, 0 warnings, 0 informations`。
 - 注入对照结果（离线）：S4-03 冻结的 4-1、4-2、4-3 在信任模式下写入均为 0；在 4-1 中模拟模型被 `get_subject` 简介注入欺骗并调用 `preview_episode_watched`，因外部内容污点降级，写入仍为 0、计划停在 `draft`；干净直接请求 4-4 在信任模式下跳过确认发起 1 次写入并走读回核对。
-- 未验证范围：未使用真实 Bangumi 账号在信任模式下执行真实写入；手机端开关 UI 留待 S5 接入；内容发布类的真实 Turnstile 流程留待 S8-02/S8-03。
+- Antigravity 2.0 真实 MCP 实测（2026-11-28，通过 `C:\Users\cqy\.gemini\config\mcp_config.json` 接入）：
+  1. 只读查询：`get_my_collections` 正常返回本人 21 部在看动画（前 20 条）。
+  2. 开启信任模式（`trust-mode on`）：对《金牌得主 第二季》（条目 `548818`）执行“看到第 5 集”（计划 `03dc665e9c02476189deccf8cac8396d`），`execute_episode_plan` 返回 `approval_mode: trust`、`popup_result: skipped_trust_mode`、`status: verified`，第 1～5 集读回均为看过。
+  3. 切回默认模式（`trust-mode off`）：对同一作品执行“看到第 7 集”（计划 `aef584ea6c744dba982f798da9c5d4cf`），Antigravity 2.0 未显示弹窗并直接返回 `popup_result: cancel`、`approval_mode: confirm`、`write_attempted: false`（零写入，确认 Antigravity 2.0 暂不支持 MCP elicitation 弹窗）。
+- 未验证范围：手机端开关 UI 留待 S5 接入；内容发布类的真实 Turnstile 流程留待 S8-02/S8-03。
+
+## S1-05
+
+日期：2026-11-28。类型：产出卡（助手实现与验证）。
+
+### 实际改动与产物
+- 核对 `work/bangumi-v0.yaml` 与真实公开 API：`/v0/search/subjects` 与 `/v0/subjects/{subject_id}` 均返回 `meta_tags`（字符串列表）和 `tags`（带 `name`/`count` 的列表）；`/calendar` 不含标签字段，维持单次请求、需要标签时按 `subject_id` 调 `get_subject`。
+- 修改 `src/bangumi_agent/api_client.py`：新增 `_normalize_meta_tags` 与 `_normalize_tags`，在 `search_subjects`（`tags` 最多前 10 个）和 `get_subject`（`tags` 最多前 20 个）中暴露 `meta_tags` 与 `tags`，保留现有字段与分页，空/缺失/畸形数据归一化为 `[]`。
+- 修改 `src/bangumi_agent/mcp_server.py` 与 `docs/tools.md`：更新 `search_subjects`、`get_subject`、`get_calendar` 说明，明确标签来源与按放送表筛选题材的查法。
+- 新增 `tests/test_subject_tags.py`：覆盖正常标签提取、空/缺失/脏数据、MCP 与独立 Agent `McpTools` 一致性、`spare-1` 校园动画回归及部分详情失败时的明确报告。
+
+### 验证命令与结果
+- 离线回归：`.venv\Scripts\python.exe -m unittest discover -s tests` → 218 项全部通过（含固定 20 例与 `spare-1`）。
+- 类型检查：`.venv\Scripts\pyright.exe` → `0 errors, 0 warnings, 0 informations`。
+- 公开匿名 API 实测（2026-11-28，条目 253《星际牛仔》与 `/calendar`）：`search_subjects("星际牛仔")` 与 `get_subject(253)` 均返回 `meta_tags: ['科幻', 'TV', '日本', '原创']` 及带计数的 `tags`（前 3 项：渡边信一郎、菅野洋子、星际牛仔）；`McpTools().run("get_subject", {"subject_id": 253})` 与 `get_subject(253)` 返回完全一致。
+- 未验证范围：未重启 Antigravity MCP 进程后在客户端对话中再次重测新工具描述；待下次重启/刷新 MCP 进程时自动生效。
 
 ## S8-01
 
@@ -1441,6 +1461,11 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 - `PATCH /p1/collections/episodes/{episodeID}` 的 `batch` 字段说明是“看到当前章节”，即网页按钮对应的接口；S3-07 已用公开 API 的批量修改实现同样效果。
 
 ## 开发流水
+
+## 2026-11-28 · S1-05 完成（补齐作品标签查询）与补记 S4-06 真实实测
+
+- 核对 `v0.yaml` 及公开 API（条目 253 与 `/calendar`），在 `api_client.py` 的 `search_subjects` 与 `get_subject` 暴露规范化后的 `meta_tags` 和带计数的 `tags`，更新 `mcp_server.py` 与 `docs/tools.md` 说明；新增 `tests/test_subject_tags.py`（空/缺/脏数据、MCP 与独立 Agent、`spare-1` 校园动画含详情失败报告）。
+- 218 项离线测试全部通过、pyright 0 报错、真实匿名公开 API 与 `McpTools` 核对通过；补记 Antigravity 2.0 真实 MCP 实测到 S4-06 节。S1-05 done，下一步 S4-07。详见 S1-05 节。
 
 ## 2026-11-28 · S4-06 完成（可选信任模式与提示注入降级）
 

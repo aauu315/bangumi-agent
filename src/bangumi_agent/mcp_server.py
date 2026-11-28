@@ -28,7 +28,8 @@ def search_subjects(
     """按关键词搜索公开的 Bangumi 条目，返回一页候选。
 
     适用于用户提供作品名称或关键词、尚不知道条目 ID 的情况。
-    返回 total、limit、offset 和 data；data 中每项包含 id、name、name_cn、type、url。
+    返回 total、limit、offset 和 data；data 中每项包含 id、name、name_cn、type、
+    meta_tags（维基维护标签）、tags（带计数的用户标签，最多前 10 个）和 url。
     搜索可能返回同名作品及不同类型条目，应结合名称和类型确认目标；
     无法确定时询问用户，再用 get_subject 查询详情。
     本工具只读，无需账户凭据，不修改收藏。
@@ -43,7 +44,10 @@ def search_subjects(
 def get_subject(subject_id: SubjectId) -> dict:
     """按 Bangumi 条目 ID 查询公开详情。
 
-    返回名称、类型、简介、日期、集数、评分、图片和条目链接等字段；部分字段可能为空。
+    返回名称、类型、简介、日期、集数、评分、排名、图片、meta_tags（维基维护标签）、
+    tags（带计数的用户标签，最多前 20 个）和条目链接等字段；部分字段可能为空。
+    需要判断作品题材或筛选标签时，可结合 meta_tags、tags 与简介；若某条详情请求失败，
+    应向用户如实说明该条目无法确认，不要猜测标签。
     eps 和 total_episodes 是作品信息，不是本人的观看进度。
     本工具只读，无需账户凭据，不查询或修改个人收藏。
     条目不存在或请求失败时返回工具错误，不能当作查询成功。
@@ -278,7 +282,10 @@ def get_calendar(
     """查询某一天正在放送的动画，用于“今天播什么”“周三有什么新番”。
 
     返回weekday、weekday_cn、total和data；data每项含subject_id、name、name_cn、air_date（开播日）、
-    score、url。这是每周放送表，不是某一集的具体更新时间。本工具只读，无需账户凭据。
+    score、url。这是每周放送表，不含作品标签，也不是某一集的具体更新时间。
+    需要按题材/标签筛选当天放送（如“今天播的校园动画”）时，先查放送表拿到subject_id，
+    再按ID调用get_subject查看meta_tags、tags和简介；常规放送查询只需调用本工具一次。
+    本工具只读，无需账户凭据。
     """
     return _public_read(api_client.get_calendar, weekday)
 
