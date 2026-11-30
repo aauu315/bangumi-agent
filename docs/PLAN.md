@@ -1,6 +1,6 @@
 # Bangumi Agent：产品路线、学习地图与任务卡
 
-更新：2026-11-28。本文说明目标、依赖、验收和技术选择；任务进度只看 [PROJECT_STATUS.json](../PROJECT_STATUS.json)。旧规划原稿在 `work/history/`，仅供追溯。
+更新：2026-11-30。本文说明目标、依赖、验收和技术选择；任务进度只看 [PROJECT_STATUS.json](../PROJECT_STATUS.json)。旧规划原稿在 `work/history/`，仅供追溯。
 
 ## 1. 项目要做成什么
 
@@ -11,10 +11,10 @@
 ### 核心范围与访问方式
 
 - **模型**：长期支持多家主流提供商，逐家适配和验收。DeepSeek 是第一家（S2 已做协议实验），完整 Agent 在 S4，第二家在 S4-05。
-- **接入方式**：按业务需要选择公开 API、网站内部 API 或网页适配，公开 API 没覆盖的功能也在范围内。公开 API 用 Access Token；私有 API（`next.bgm.tv/p1`）可用同一个个人令牌读取（2026-11-05 实测，写入未测）；内部 API 没有兼容性保证，需要单独隔离和持续验证。依据：[官方开发说明](https://github.com/bangumi/dev-docs/blob/master/README.md#新网站和私有-api)。
-- **待补规划**：日志、小组等业务卡，Cookie 会话的获取/保存/过期/退出，内容发布的预览批准与写后核对。第一步是 S8-01 调查卡。真实登录、读取浏览器 Cookie、发布内容都需要用户另行授权。
+- **接入方式**：按业务需要选择公开 API、网站内部 API 或网页适配，公开 API 没覆盖的功能也在范围内。公开 API 用 Access Token；私有 API（`next.bgm.tv/p1`）可用同一个个人令牌读取及执行免 Turnstile 写入（2026-11-05 只读实测，写入待逐卡验证），无需读取浏览器 Cookie；内部 API 没有兼容性保证，需要单独隔离在 `private_client.py` 并持续验证。依据：[官方开发说明](https://github.com/bangumi/dev-docs/blob/master/README.md#新网站和私有-api) 与 [coverage.md](coverage.md)。
+- **覆盖调查与当前边界**：S8-01 已完成全站能力覆盖调查并归档至 [coverage.md](coverage.md)。第 1～3 块（公开 `v0` 尾项、`/p1` 全站社区与深度评价只读、`/p1` 免 Turnstile 个人社交/通知与自管写入）已确定实施并拆分为 `S8-04～S8-08`；第 4 块（需 Turnstile 与官方白名单的 15 个新建发布接口 `S8-02`/`S8-03`）、第 5 块（Wiki 历史/编辑/封面投票 `S8-09`）与第 6 块（私信/全文搜帖及本地增强扩展 `S8-10`）暂标 `tbd`（待确定）。真实登录、读取浏览器 Cookie、新建公开发布仍需后续决策与授权。
 
-当前已实现：匿名查询、本人收藏只读、单章节进度预览、3 个 MCP 工具、Android 实验 APK。详见状态文件的 `implementation_baseline`。
+当前已实现：公开 `v0` 高频 25 项 + 中频 19 项（共 36 个 MCP 工具）、本地预览与信任模式/提示注入防线、独立 Agent 核心与压缩评测、Android 实验 APK 与 5-Tab UI 原型。详见状态文件的 `implementation_baseline`。
 
 ## 2. 教学节奏
 
@@ -31,16 +31,17 @@
 | S2 手机实验 | 真机验证 Python 复用，形成运行时决定 | Android、技术取舍 | S1 基础 |
 | S3 账户与安全写入 | 查询、预览、人工批准、写后读回及故障恢复 | 鉴权、SQLite、事务边界、安全设计 | S1 |
 | S4 独立 Agent | 有界工具循环、人工批准、评测；另有 LangGraph 对照工作流 | Agent 状态、工具调用、评测、框架取舍 | S2、S3；S4-04 不阻塞 APK |
-| S5 本地 APK | 非技术用户可安装和走完整主线 | 移动端产品化、密钥存储、设备验证 | S2、S3、S4 核心 |
+| S5 本地 APK | 非技术用户可安装和走完整主线 | 移动端产品化、密钥存储、设备验证 | S2、S3、S4 核心、S8-04～S8-08（成熟全功能 MCP） |
 | S6 可选后端 | FastAPI、PostgreSQL、迁移和部署说明（两张产出卡） | API、SQL、运维/交付 | S3；与 APK 并行 |
 | S7 社区交付 | 真实试用、修复、发布需授权、可核验简历材料 | 用户体验、迭代、沟通 | S5；完整作品含 S6/S4-04 |
-| S8 网站核心业务 | 先调查日志/小组等功能的接入方式，再拆卡 | 需求调研、技术取舍 | S3-01；可与 S4 穿插 |
+| S8 网站核心业务 | 能力覆盖矩阵（S8-01）+ 公开 v0 尾项与 /p1 全站只读/免验证社交自管工具（S8-04～S8-08）；Turnstile 发布/Wiki/未开放项标 `tbd` | 需求调研、私有接口隔离、安全写入 | S3-01、S3-10、S4-06 |
 
 **求职方向与推荐顺序**：
 - 2026-10-31 历史排期（主打 AI 应用/Agent）：S3-R → S3-03 → S3-04 → S3-06 → S3-05 → S3-07 → S3-08 → S4-01 → S4-R → S4-02 → S4-03 → S4-06 → S1-05 → S4-07 → S4-05 / S8-01 → S5 → S4-04、S6、S7。
-- **2026-11-28 调整（产品目标不变，优先交付可发布到社区的版本）**：剩余任务优先推进社区 APK 主线：`S4-06（信任模式）→ S1-05（标签查询）→ S3-09（补齐公开 v0 高频工具与条目收藏修改）→ S4-07（上下文压缩）→ S5-01～S5-04（本地 APK）→ S7-01～S7-03（社区试用与发布）`。`S4-05`（第二家模型）和 `S8`（日志/小组）按需穿插或在首版社区 APK 后补齐；不阻塞社区 APK 的 `S4-04`（LangGraph）、`S6`（可选后端）及 `S7-04`（完整作品集材料）后移到社区版之后。
+- 2026-11-28 历史调整（优先交付社区版）：`S4-06 → S1-05 → S3-09 → S3-10 → S4-07` 已完成并验收。
+- **2026-11-30 调整（S5 后移，优先补齐成熟客户端全功能 MCP）**：S5 完整 5-Tab 客户端交互原型已归档在 `docs/prototypes/s5-mobile-ui-prototype.html`；因 App UI 细节待定，用户拍板将整个 `S5` 排期移到“成熟客户端全功能 MCP”完成之后。当前优先顺序：`S8-04（公开 v0 尾项）→ S8-05（/p1 私有客户端与核心社区/评价只读）→ S8-06（/p1 小组/日志/时间线/趋势/目录广场/角色人物吐槽只读）→ S8-07（/p1 通知/点赞/社交/隐私与举报）→ S8-08（/p1 本人内容编辑删除与目录删除）→ S5-01～S5-04（5-Tab 本地 APK）→ S7-01～S7-03（社区试用与发布）`。第 4 块（`S8-02`/`S8-03`）、第 5 块（`S8-09`）、第 6 块（`S8-10`）标为 `tbd`（待确定）；`S4-04`（LangGraph）、`S4-05`（第二家模型）、`S6`（可选后端）与 `S7-04`（完整作品集）排在主线之后或按需穿插。
 
-此表是各阶段的验收门槛，进度看 `PROJECT_STATUS.json`。任务状态（planned/ready/active/verify/blocked/done）和个人理解（not_checked/can_explain/can_modify/not_applicable）分开记录，个人理解要有用户本人的回答或练习作证据。
+此表是各阶段的验收门槛，进度看 `PROJECT_STATUS.json`。任务状态（planned/ready/active/verify/blocked/done/tbd）和个人理解（not_checked/can_explain/can_modify/not_applicable）分开记录，个人理解要有用户本人的回答或练习作证据。
 
 ## 4. 选用技术与企业岗位信号
 
@@ -458,10 +459,12 @@ S4 是本项目对 AI 应用/Agent 岗位最有分量的部分，除 S4-04 外�
 
 求职方向为 AI 应用/Agent（2026-10-31 用户确认），S5 以产出卡为主，Kotlin/Compose 界面代码由助手写；只有 S5-03 保留为学习卡。
 
+> **2026-11-30 排期后移**：完整 5-Tab 客户端交互原型（`进度 · 发现 · 助手 · 社区 · 我的`）已确认并归档在 [s5-mobile-ui-prototype.html](prototypes/s5-mobile-ui-prototype.html)。用户决定将整个 S5 排期移到“成熟客户端全功能 MCP（`S8-04～S8-08`）”完成之后再启动，届时直接对接全套业务能力。
+
 ### S5-01 APK首次使用引导与本地秘密
 
 - **类型**：产出卡。
-- **前置**：S2-02。
+- **前置**：S2-02；按 2026-11-30 排期调整，待成熟客户端全功能 MCP（S8-04～S8-08）完成后再开工。
 - **交付物**：android设置页、凭据存储接口、用户引导草稿。
 - **具体动作**：公开查询可免key；聊天需模型Key；个人收藏需Bangumi凭据。首次只提供一个经过实测的提供商预设与连接检测，不让用户先理解base_url。
 - **通过标准**：凭据使用Keystore保护的加密存储，不进入日志/导出/普通备份；能删除与替换；错误Key、网络失败、Bangumi过期各有行动提示。先用假凭据验证UI。
@@ -576,25 +579,27 @@ S4 是本项目对 AI 应用/Agent 岗位最有分量的部分，除 S4-04 外�
 
 ## S8 · 网站核心业务（日志、小组等）
 
-第 1 节列出的日志、小组、Cookie 会话等核心范围，先用一张决策卡调查清楚，再按结果拆后续卡。可与 S4 穿插进行。
+第 1 节列出的全站社区、评价与自管能力，先由 S8-01 完成覆盖调查（交付物 [coverage.md](coverage.md)），再按 2026-11-30 用户拍板划分为：
+- **确定要做（`S8-04～S8-08`）**：第 1 块公开 `v0` 尾项、第 2 块 `/p1` 全站社区与深度评价只读、第 3 块 `/p1` 免 Turnstile 个人社交/通知与自管写入。
+- **待确定 `tbd`（`S8-02`、`S8-03`、`S8-09`、`S8-10`）**：第 4 块需 Turnstile 人机验证与官方白名单的新建发布、第 5 块 Wiki 历史/编辑/封面投票、第 6 块官网未开放能力与客户端本地增强扩展。
 
 ### S8-01 网站能力调查与覆盖矩阵
 
-- **类型**：决策卡。
+- **类型**：决策卡（2026-11-30 已完成收卡）。
 - **前置**：S3-01。
-- **交付物**：`docs/coverage.md` 覆盖矩阵；S8 后续卡的草案。
-- **具体动作**：列出目标网站功能（日志阅读/撰写、小组浏览/讨论、评论等），逐项查公开 API、网站内部 API、网页适配三种接入方式的可行性；内部 API 的认证（Cookie Session）、稳定性和风险只做文档调查与只读匿名探查，不登录、不读取浏览器 Cookie、不发布内容。
-- **已知线索**：见 LOG.md#s8-01。私有 API 文档在 `next.bgm.tv/p1/openapi.json`；多数内容可匿名读取，个人令牌可读本人数据，所以不需要读取浏览器 Cookie；发日志、话题、回复、吐槽和时间线要求 Turnstile 人机验证，Agent 不能代过。官方给第三方的流程是打开验证页、用户通过后跳回白名单内的回调地址（提交 PR 申请）。发布的目标方案已定（2026-11-05），见 S8-02、S8-03；不采用“Agent 起草、用户到网页自己发布”。
-- **通过标准**：每项功能都有“接入方式 / 是否需要登录 / 读还是写 / 风险 / 建议优先级”；用户据此选定先做哪 1～2 项并确认后续卡草案。
+- **交付物**：`docs/coverage.md` 覆盖矩阵；S8 后续卡 `S8-04～S8-10`（含 `tbd` 占位）。
+- **具体动作**：列出目标网站功能（日志阅读/撰写、小组浏览/讨论、评论等），逐项查公开 API、网站内部 API、网页适配三种接入方式的可行性；内部 API 的认证（Cookie Session / Bearer Token）、稳定性和风险只做文档调查与只读匿名探查，不登录、不读取浏览器 Cookie、不发布内容。
+- **已知线索**：见 `docs/coverage.md` 与 `LOG.md#s8-01`。私有 API 文档在 `next.bgm.tv/p1/openapi.json`（本地 `work/bangumi-p1-openapi.json`，165 条路径 / 216 个操作）；多数内容可匿名读取，个人令牌可读本人数据与执行免 Turnstile 写入，无需读取浏览器 Cookie；15 个新建公开发布接口要求 Cloudflare Turnstile 人机验证与 `allowedRedirectUris` 白名单（`S8-02`、`S8-03`，当前标 `tbd`）。
+- **通过标准**：每项功能都有“接入方式 / 是否需要登录 / 读还是写 / 是否需要 Turnstile / 风险 / 结论状态”；用户据此拍板确定第 1/2/3 块实施、第 4/5/6 块标 `tbd`，并拆出后续卡。
 - **你要能做到**：讲清公开 API 与内部 API 的认证和稳定性差别，以及为什么选这个优先级。
 - **时间假设**：调查 2–3h。
 - **证据与停点**：记入 LOG.md#s8-01。真实登录、Cookie 读取和发布内容需要用户另行授权。
 
-### S8-02 在 MCP 里发布内容（跳一下浏览器验证）
+### S8-02 在 MCP 里发布内容（跳一下浏览器验证）（第 4 块 · 状态：`tbd` 待确定）
 
-- **类型**：学习卡。2026-11-05 用户确定目标：在对话里提出要求，Agent 起草，确认后对话提示打开链接，用户在官方验证页通过后内容自动发出。不采用让用户到网页上自己粘贴发布的方案。核心学习点：①由用户设计发布的状态流程（草稿、确认、等待验证、已发布、验证超时、结果未知），它和 S3-03 的状态机有哪些异同；②由用户亲手写接收回调、校验并取出验证令牌的函数，助手先写测试。私有 API 客户端、回调监听、MCP 工具和其余测试由助手写。
-- **前置**：S8-01；回调地址进入官方白名单（下面第一步）。
-- **交付物**：`private_client.py`（隔离私有 API）、发布预览和发布工具、回调接收、离线测试；`docs/tools.md`；LOG.md#s8-02。
+- **类型**：学习卡（2026-11-30 经用户拍板暂标为 `tbd` 待确定，不纳入当前必做排期；保留历史设计草稿供后续重开时参考）。2026-11-05 用户曾讨论目标：在对话里提出要求，Agent 起草，确认后对话提示打开链接，用户在官方验证页通过后内容自动发出。核心学习点：①由用户设计发布的状态流程（草稿、确认、等待验证、已发布、验证超时、结果未知），它和 S3-03 的状态机有哪些异同；②由用户亲手写接收回调、校验并取出验证令牌的函数，助手先写测试。回调监听、MCP 工具和其余测试由助手写。
+- **前置**：S8-01、S8-05（共用 `private_client.py`）；回调地址进入官方白名单（下面第一步）；需用户先将状态从 `tbd` 转为可实施。
+- **交付物**：Turnstile 15 个新建发布预览和发布工具、回调接收、离线测试；`docs/tools.md`；LOG.md#s8-02。
 - **具体动作**：
   - 申请白名单：向 `bangumi/server-private` 提交 PR，把回调地址加入 `allowedRedirectUris`。资料和示例见 `docs/turnstile-whitelist.md`。提交 PR 属于对外操作，由用户决定时机和内容；项目最好先有可展示的功能。一次申请尽量同时覆盖电脑和手机。没有进入白名单前，本卡不能真实发布，状态记 blocked，离线部分可以先做。
   - 电脑端的回调方式要选一种并实测：注册自定义协议（如 `bangumi-agent://`，每台电脑要注册一次，普通用户配置较麻烦），或者本机地址（`http://127.0.0.1`，不用注册，但官方不一定接受）。
@@ -606,9 +611,9 @@ S4 是本项目对 AI 应用/Agent 岗位最有分量的部分，除 S4-04 外�
 - **时间假设**：学习 1h；开发 3–5h；白名单等待时间另计。
 - **证据与停点**：记入 LOG.md#s8-02。每次真实发布都需要用户对具体内容确认。
 
-### S8-03 在手机 APK 里发布内容
+### S8-03 在手机 APK 里发布内容（第 4 块 · 状态：`tbd` 待确定）
 
-- **类型**：产出卡。界面和接线由助手写，流程沿用 S8-02。
+- **类型**：产出卡（2026-11-30 经用户拍板暂标为 `tbd` 待确定）。界面和接线由助手写，流程沿用 S8-02。
 - **前置**：S8-02、S5-04。
 - **交付物**：APK 内的发布确认和验证流程；LOG.md#s8-03。
 - **具体动作**：APK 注册回调协议。每次发布仍要经过官方验证页，白名单的作用是通过后自动跳回应用，不是免去验证。优先实测能否在应用内的 WebView 完成验证，不行就用系统浏览器。
@@ -616,6 +621,105 @@ S4 是本项目对 AI 应用/Agent 岗位最有分量的部分，除 S4-04 外�
 - **你要能做到**：说明白名单解决了什么、没有解决什么。
 - **时间假设**：开发 2–4h。
 - **证据与停点**：记入 LOG.md#s8-03。
+
+### S8-04 补齐公开 v0 尾项（书籍进度与指定用户收藏查询）（第 1 块）
+
+- **类型**：产出卡（由助手编写全部实现与测试，用户负责边界确认与验收）。
+- **前置**：S3-10、S8-01。
+- **交付物**：`subject_collection.py`、`api_client.py` / `account_client.py`、`approval_mode.py`、`mcp_server.py`、`agent/tool_registry.py`、`agent/events.py`、`docs/tools.md`、`docs/v0-api-coverage.md`；`tests/test_s8_04_v0_tail.py`（并更新 `tests/test_mcp_tools.py`）；LOG.md#s8-04。
+- **具体动作**：
+  - **书籍话数/卷数进度修改**：扩展 `subject_collection.py` 与 `preview_subject_collection`，增加可选参数 `ep_status`（话数，非负整数）和 `vol_status`（卷数，非负整数），复用 `POST /v0/users/-/collections/{subject_id}`。预览创建前必须查明条目 `type == 1`（书籍），拒绝非书籍条目（动画/游戏/音乐/三次元）传入 `ep_status`/`vol_status`；弹窗摘要直观展示“话数 / 卷数”修改前后对比；未传字段保持原样；执行后读回并核对 `ep_status`/`vol_status`。
+  - **指定用户五类条目收藏查询**：按 `GET /v0/users/{username}/collections`（支持 `username`、`subject_type` 1/2/3/4/6 或 `None` 全部、`collection_type` 1~5 或 `None` 全部、`limit`、`offset`、`include_comment`）与 `GET /v0/users/{username}/collections/{subject_id}` 新增只读工具（`get_user_collections`、`get_user_collection`），与绑定 `/v0/me` 的 `get_my_collections` / `get_my_collection` 明确区分（匿名查询他人公开收藏；如本机存在 Token 也可走可选 Bearer 读取，但绝不与本人进度修改混淆）。
+  - **安全与文档**：将 `get_user_collections`、`get_user_collection` 纳入 `approval_mode.py` 的 `UNTRUSTED_ALWAYS_TOOLS` 污点列表（防止他人收藏短评/标签注入）；按 `AGENTS.md` 补全参数 `Field(description=...)`、标准 `ToolAnnotations`、`TOOL_LABELS` 与 `docs/tools.md` / `docs/v0-api-coverage.md`。
+- **通过标准**：离线测试覆盖书籍新增/修改话数与卷数（含仅改其中一项、无变化拒绝、非书籍条目拒绝、冲突/过期/unknown 核对、信任模式含外部内容降级）、指定用户五类/全部收藏列表分页与单条目评价（含空结果/404/污点分类）、MCP `list_tools` 与 `AGENT_TOOLS` 一致；全量 `unittest` 与 `pyright` 0 报错通过。
+- **时间假设**：约 1–1.5h。
+- **证据与停点**：记入 LOG.md#s8-04。
+
+### S8-05 搭建 `/p1` 私有客户端与核心社区/评价只读工具（第 2 块前半）
+
+- **类型**：产出卡（由助手编写全部实现与测试）。
+- **前置**：S8-04。
+- **交付物**：独立模块 `src/bangumi_agent/private_client.py`（隔离 `https://next.bgm.tv/p1`）、`approval_mode.py` 污点扩展、`mcp_server.py`、`agent/tool_registry.py`、`agent/events.py`、`docs/tools.md`、`tests/test_s8_05_p1_core_reads.py`（并更新 `tests/test_mcp_tools.py`）；LOG.md#s8-05。
+- **具体动作**：
+  - **独立私有客户端**：新建 `private_client.py`（纯标准库），封装 `https://next.bgm.tv/p1` HTTP 请求与错误转换（禁止读取浏览器 Cookie、禁止自动跟随重定向、报错与日志绝不泄露 Token）；可选读取本机 `.secrets/bangumi-token.txt`（有 Token 则带 `Authorization: Bearer ...` 以支持 `my_group` 等个人视角筛选，无 Token 自动匿名降级并在需要登录接口返回清晰提示）。
+  - **接入第一批 `/p1` 核心社区与深度评价只读工具**（精简返回字段并限制长度，避免爆模型上下文）：
+    1. 超展开聚合流（`GET /p1/rakuen/topics`，支持 `type`: all/group/my_group/subject/episode/character/person 与 `limit`）；
+    2. 单集章节吐槽楼（`GET /p1/episodes/{episodeID}/comments`，做好条数/子楼层窗口截断并返回 `total`/`returned`/`truncated` 标记）；
+    3. 条目吐槽箱短评（`GET /p1/subjects/{subjectID}/comments`，支持 `type`、`limit`、`offset`）；
+    4. 条目长评日志列表（`GET /p1/subjects/{subjectID}/reviews`，支持 `limit`、`offset`）；
+    5. 条目讨论版与帖子楼层详情（`GET /p1/subjects/{subjectID}/topics`、`GET /p1/subjects/-/topics`、`GET /p1/subjects/-/topics/{topicID}`、`GET /p1/subjects/-/posts/{postID}`）；
+    6. 条目评分分布、相似推荐与关联目录（`GET /p1/subjects/{subjectID}` / `GET /p1/subjects/{subjectID}/home` 的 1~10 分人数分布 `rating.count`、`GET /p1/subjects/{subjectID}/recs`、`GET /p1/subjects/{subjectID}/indexes`；明确注明当前 `p1` OpenAPI 尚未提供 VIB 字段，不臆造）。
+  - **安全与文档**：将上述全部含外部自由文本的新只读工具列入 `approval_mode.py` 污点列表；补全 `READ_ONLY_TOOL` 注解、参数说明、`AGENT_TOOLS`、`TOOL_LABELS` 与 `docs/tools.md`。
+- **通过标准**：离线夹具覆盖匿名与带 Token 请求头构造、401/403/404/5xx/重定向/超长正文或吐槽树截断、Token 脱敏、全部新增工具触发 `is_untrusted_content_tool() == True`、MCP 工具发现与调用、独立 Agent `AGENT_TOOLS` 只读检查；全量 `unittest` 与 `pyright` 0 报错通过。
+- **时间假设**：约 1.5–2h。
+- **证据与停点**：记入 LOG.md#s8-05。
+
+### S8-06 补齐 `/p1` 社区只读工具（小组/日志/时间线/趋势/目录广场/角色人物吐槽）（第 2 块后半）
+
+- **类型**：产出卡（由助手编写全部实现与测试）。
+- **前置**：S8-05。
+- **交付物**：扩展 `private_client.py`、`approval_mode.py`、`mcp_server.py`、`agent/tool_registry.py`、`agent/events.py`、`docs/tools.md`、`tests/test_s8_06_p1_community_reads.py`（并更新 `tests/test_mcp_tools.py`）；LOG.md#s8-06。
+- **具体动作**：基于 `private_client.py` 补齐第 2 块剩余社区与发现只读工具（继续严格做字段裁剪、分页与长文/吐槽树截断）：
+  1. 小组浏览/成员/话题与帖子全文（`GET /p1/groups`、`GET /p1/groups/{groupName}`、`GET /p1/groups/{groupName}/members`、`GET /p1/groups/{groupName}/topics`、`GET /p1/groups/-/topics`、`GET /p1/groups/-/topics/{topicID}`、`GET /p1/groups/-/posts/{postID}`、`GET /p1/users/{username}/groups`）；
+  2. 频道与用户日志及日志全文/评论（`GET /p1/channels/{type}/blogs`、`GET /p1/users/{username}/blogs`、`GET /p1/blogs/{entryID}`、`GET /p1/blogs/{entryID}/comments`、`GET /p1/blogs/{entryID}/photos`、`GET /p1/blogs/{entryID}/subjects`）；
+  3. 全站/好友/个人时间线动态与回复（`GET /p1/timeline`、`GET /p1/users/{username}/timeline`、`GET /p1/timeline/{timelineID}/replies`；不接入 SSE 流 `/p1/timeline/-/events`）；
+  4. 热议趋势与频道热门标签（`GET /p1/trending/subjects`、`GET /p1/trending/subjects/topics`、`GET /p1/channels/{type}/tags`、`GET /p1/channels/{type}/topics`）；
+  5. 目录广场列表与评论（`GET /p1/indexes`、`GET /p1/indexes/{indexID}/comments`、`GET /p1/indexes/{indexID}/related`）；
+  6. 角色与人物吐槽楼/关系/相册（`GET /p1/characters/{characterID}/{comments,relations,indexes,photos}` 及相册图/评论、`GET /p1/persons/{personID}/{comments,relations,indexes,photos}` 及相册图/评论）。
+  - 所有含外部自由文本的新增工具列入 `approval_mode.py` 污点列表；同步 MCP 注解、`AGENT_TOOLS`、`TOOL_LABELS` 与 `docs/tools.md`。
+- **通过标准**：离线夹具覆盖小组（含 `accessible=false` 或空页）、日志正文/评论截断、时间线（全站/好友/个人/回复）、趋势与标签、目录广场、角色/人物吐槽与相册边界；所有含外部文本的新工具均被 `is_untrusted_content_tool()` 识别为污点；全量 `unittest` 与 `pyright` 0 报错通过。
+- **时间假设**：约 1.5–2h。
+- **证据与停点**：记入 LOG.md#s8-06。
+
+### S8-07 实现 `/p1` 免 Turnstile 个人通知、贴贴点赞与社交关系工具（第 3 块前半）
+
+- **类型**：产出卡（由助手编写全部实现与测试）。
+- **前置**：S8-05。
+- **交付物**：扩展 `private_client.py`（个人社交/通知只读 + `/p1` 写接口封装）、`src/bangumi_agent/p1_actions.py`（SQLite 计划表 `p1_action_plans`、预览、执行状态机与可读确认摘要）、`mcp_server.py`、`agent/tool_registry.py`、`agent/events.py`、`approval_mode.py`、`docs/tools.md`、`tests/test_s8_07_p1_social.py`（并更新 `tests/test_mcp_tools.py`）；LOG.md#s8-07。
+- **具体动作**：
+  - **个人社交与通知只读**：`GET /p1/notify`（电波提醒未读通知）、`GET /p1/friends` / `GET /p1/followers` / `GET /p1/me/friends/subject-collections`（好友列表/关注者/好友近期在看）、`GET /p1/blocklist`（绝交黑名单）、`GET /p1/privacy`（当前隐私设置）；其中含外部自由文本的 `notify` / `friends_collections` 等纳入 `approval_mode.py` 污点列表。
+  - **免 Turnstile 社交与通知写入（全部走预览 → 弹窗确认 / 信任模式 + 污点降级 → 执行 → 读回/状态留痕闭环）**：
+    1. 一键已读电波提醒（`POST /p1/clear-notify`，支持传 `notify_ids` 或清空全部未读）；
+    2. 贴贴/点赞与取消点赞（统一预览与执行工具，覆盖时间线、单集吐槽、条目吐槽、条目收藏、小组回复、条目讨论回复 6 类 `PUT/DELETE .../like`）；
+    3. 添加与解除好友（`PUT/DELETE /p1/friends/{username}`）；
+    4. 绝交黑名单管理（`PUT/DELETE /p1/blocklist/{username}`）、隐私设置修改（`PATCH /p1/privacy`）、报告疑虑（`POST /p1/report`，预览明确展示举报对象类型/ID/原因与补充说明）。
+  - 预览前自动查明目标可读名称或正文摘要写入确认弹窗，不让用户面对纯数字 ID；独立 Agent `AGENT_TOOLS` 只暴露只读与预览工具，不暴露执行工具；支持多计划合并/并发弹窗互斥锁与信任模式/防注入降级。
+- **通过标准**：离线测试覆盖通知查询与清空（局部与全清）、6 类点赞与取消、好友加减、黑名单加减、隐私读写（含前后对比）、举报校验，以及未批准零写入、拒绝/取消、过期、重复执行幂等、回复丢失 `unknown`、外部内容读取后信任模式强制降级弹窗；全量 `unittest` 与 `pyright` 0 报错通过。
+- **时间假设**：约 1.5–2h。
+- **证据与停点**：记入 LOG.md#s8-07。
+
+### S8-08 实现 `/p1` 免 Turnstile 本人内容编辑、删除与目录删除工具（第 3 块后半）
+
+- **类型**：产出卡（由助手编写全部实现与测试）。
+- **前置**：S8-07。
+- **交付物**：扩展 `private_client.py` 与 `p1_actions.py`（或对接 `v0_actions.py` 计划表）、`mcp_server.py`、`agent/tool_registry.py`、`agent/events.py`、`docs/tools.md`、`tests/test_s8_08_p1_self_manage.py`（并更新 `tests/test_mcp_tools.py`）；LOG.md#s8-08。
+- **具体动作**：
+  - **本人已发内容编辑与删除（全部免 Turnstile，走本地 SQLite 预览 → 弹窗确认 / 信任模式 + 污点降级 → 执行 → 读回核对闭环）**：
+    1. 编辑本人日志与话题（`PATCH /p1/blogs/{entryID}`、`PUT /p1/groups/-/topics/{topicID}`、`PUT /p1/subjects/-/topics/{topicID}`）；
+    2. 编辑与删除本人帖子回复（`PUT/DELETE /p1/groups/-/posts/{postID}`、`PUT/DELETE /p1/subjects/-/posts/{postID}`）；
+    3. 编辑与删除本人各类吐槽（`PUT/DELETE /p1/subjects/-/comments/{commentID}`、`PUT/DELETE /p1/episodes/-/comments/{commentID}`、角色/人物/目录/日志吐槽）；
+    4. 删除本人时间线动态（`DELETE /p1/timeline/{timelineID}`）；
+    5. 删除本人目录（`DELETE /p1/indexes/{indexID}`，可复用或并入目录操作预览链路）。
+  - **核对与不可逆删除保护**：预览创建时必须读取原内容（或目录标题/条目数），在确认弹窗清晰展示“原内容摘要 → 修改后内容”或“即将永久删除的目标内容”；对不可逆删除动作在弹窗文案加醒目标示，并在 MCP 工具注解上使用 `destructive_hint=True`（单独测试确认破坏性执行注解明确）；复用单次消费、过期、冲突检查与写后核对；独立 Agent 不暴露执行工具。
+- **通过标准**：离线测试覆盖日志/话题/回复/各类吐槽编辑、回复/吐槽/时间线/目录删除、预览拉取原内容与归属校验（如日志/话题不匹配或无变化拒绝）、不可逆删除弹窗标示与 `destructive_hint=True` 注解、信任模式及读取外部内容降级、回复丢失 `unknown`；全量 `unittest` 与 `pyright` 0 报错通过。
+- **时间假设**：约 1.5–2h。
+- **证据与停点**：记入 LOG.md#s8-08。
+
+### S8-09 Wiki 维基历史查看、词条/章节编辑与多版本封面投票（占位）（第 5 块 · 状态：`tbd` 待确定）
+
+- **类型**：产出卡/决策卡（2026-11-30 经用户拍板暂标为 `tbd` 待确定，不纳入当前必做排期）。
+- **前置**：S8-05；需用户先确认需求优先级与权限边界并将状态从 `tbd` 转出。
+- **交付物**：若启动实施，将补齐 `v0` 低频编辑历史 8 项与 `/p1/wiki/*`（共 49 个操作）中选定子集（历史查看、词条/章节/角色/人物编辑、多版本封面投票）及对应安全预览闭环。
+- **通过标准**：开工前先细化权限校验（维基组权限）、图片上传与公共词条防误改边界。
+- **证据与停点**：暂不执行；见 `docs/coverage.md` 第 5 块。
+
+### S8-10 官网未开放能力（站内私信/全文搜帖）与客户端本地增强扩展（占位）（第 6 块 · 状态：`tbd` 待确定）
+
+- **类型**：决策卡（2026-11-30 经用户拍板暂标为 `tbd` 待确定，不纳入当前必做排期）。
+- **前置**：S8-01；需用户单独确认 Cookie 会话风控或第三方联动需求后拆卡。
+- **交付物**：若启动评估，分别形成可行性与风控方案：① 站内私信（PM）与全文搜帖（`v0`/`p1` 均无接口，需网页会话或检索适配）；② 客户端本地增强扩展（防剧透/屏蔽词过滤层、正版播放源跳转、圣地巡礼 Anitabi 联动）。
+- **通过标准**：严禁在未获明确授权时擅自读取浏览器 Cookie 或发起网页爬取；逐项明确风险与合规边界后再拆具体实现卡。
+- **证据与停点**：暂不执行；见 `docs/coverage.md` 第 6 块。
 
 ## 验收记录模板
 

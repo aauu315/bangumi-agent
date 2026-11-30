@@ -2,11 +2,11 @@
 
 > **⚠️ 项目状态：开发中的学习项目，尚不能投入正式使用。**
 >
-> - 已完成：作品、章节、角色、制作人员、放送表等匿名查询；本人身份、收藏和每集观看状态的只读查询；章节进度修改（单集或“看到第 N 集”，可改为未收藏、想看、看过、抛弃），经预览和你本人确认后执行并读回；14 个 MCP 工具；Android 兼容性实验 APK。
-> - 独立 Agent：工具循环已在电脑和 Android 实验 APK 上用 DeepSeek 跑通只读查询。取消、用户确认和上下文限额已通过离线验证。S4-03 评测已完成，固定用例 20/20，DeepSeek 实测样本自动通过 4/6，模拟写入 0。
-> - 下一步：S4-06 可选的信任模式，之后补齐作品标签查询（S1-05）。
-> - 待开发：面向普通用户的 APK、条目收藏修改（整部作品的状态、评分、短评）、日志与小组等网站业务。
-> - **唯一能修改网站数据的是章节进度，且必须由你本人对具体预览确认**：在客户端弹窗里点确认，或在命令行批准，模型不能代替你确认。已实测 Codex 桌面版和终端版 Claude Code 能弹窗，Claude 桌面版 Code 页不能，只能用命令行。修改会在你的 Bangumi 时间线上留下动态。
+> - 已完成：公开 `v0` 高频 25 + 中频 19 共 44 项接口（**36 个带标准 ToolAnnotations 的 MCP 工具**）：作品/角色/人物/目录/放送表/用户资料与角色人物公开收藏只读查询；本人身份、收藏、章节观看状态只读；章节进度修改（单集、“看到第 N 集”、任意状态变更与撤销）、整部作品收藏修改（状态/评分/短评/个人标签/私密）、角色/人物/目录收藏与目录增删改；网站能力覆盖矩阵（[docs/coverage.md](docs/coverage.md)）；Android 兼容性实验 APK 及 5-Tab 完整 UI 交互原型（[s5-mobile-ui-prototype.html](docs/prototypes/s5-mobile-ui-prototype.html)）。
+> - 独立 Agent：工具循环已在电脑和 Android 实验 APK 上用 DeepSeek 跑通只读查询；取消、用户确认、信任模式（含外部自由文本提示注入降级）、上下文限额与上下文压缩已验收。S4-03 冻结 20 例通过（DeepSeek 实测 4/6，模拟写入 0）；S4-07 真实 DeepSeek 压缩评测 2/2 通过。
+> - 下一步：先补齐成熟客户端全功能 MCP（`S8-04` 公开 `v0` 尾项 → `S8-05`/`S8-06` `/p1` 社区与深度评价只读工具 → `S8-07`/`S8-08` `/p1` 免 Turnstile 个人社交/通知与自管写入工具），完成后再推进 `S5` 5-Tab 本地 Android APK。
+> - 待确定（`tbd`）：需 Turnstile 人机验证与白名单的 15 个新建发布接口（`S8-02`/`S8-03`）、Wiki 历史/编辑/封面投票（`S8-09`）、站内私信/全文搜帖及本地增强扩展（`S8-10`）。
+> - **写入安全边界**：全部远端写入（章节进度、作品收藏、角色/人物/目录收藏与管理）均须经预览草稿并在客户端弹窗或命令行由你本人确认后执行并读回（或在本地显式开启信任模式，读取外部自由文本后自动降级回确认）。已实测 Codex 桌面版、终端版 Claude Code 与 Antigravity 支持弹窗，Claude 桌面版 Code 页只能用命令行。
 > - 当前进度以 [PROJECT_STATUS.json](PROJECT_STATUS.json) 为准，完整路线见 [docs/PLAN.md](docs/PLAN.md)。
 
 通过 AI Agent 完成 Bangumi 网站上的各类工作：作品查询、收藏与进度管理，以及日志、小组浏览和讨论等。普通用户的入口是本地 Android APK，自己配置模型 Key 和 Bangumi 凭据；开发者可以通过 MCP 在 Agent 客户端里调用。
@@ -25,14 +25,16 @@
 
 1. [PROJECT_STATUS.json](PROJECT_STATUS.json)：任务状态和下一步（`next_task`），唯一状态源。
 2. [docs/PLAN.md](docs/PLAN.md)：产品路线、阶段地图、全部任务卡和验收标准。
-3. [docs/LOG.md](docs/LOG.md)：按任务记录的学习过程和验证证据。
-4. [AGENTS.md](AGENTS.md)：给接手的 AI 助手的工作约定。
+3. [docs/coverage.md](docs/coverage.md)：全站能力调查与覆盖矩阵（公开 `v0` + 内部 `/p1`）。
+4. [docs/LOG.md](docs/LOG.md)：按任务记录的学习过程和验证证据。
+5. [AGENTS.md](AGENTS.md)：给接手的 AI 助手的工作约定。
 
 ## 目录
 
 | 位置 | 内容 |
 |---|---|
-| `src/bangumi_agent/` | 业务代码：`api_client.py` 匿名查询，`settings.py` + `account_client.py` 本人数据只读，`progress.py` + `storage.py` 进度预览，`mcp_server.py` MCP 工具 |
+| `src/bangumi_agent/` | 业务代码：`api_client.py` 匿名查询，`settings.py` + `account_client.py` 本人数据只读，`progress.py` / `subject_collection.py` / `v0_actions.py` + `storage.py` 预览与安全写入，`approval_mode.py` 批准与防注入模式，`mcp_server.py` MCP 工具，`agent/` 独立 Agent 核心 |
+| `docs/prototypes/` | 前端/客户端 UI 交互原型（统一存放在此，不放项目外目录） |
 | `scripts/` | 正式命令行入口 |
 | `practice/` | S0–S1 的学习练习脚本 |
 | `tests/` | 离线测试 |
@@ -58,8 +60,8 @@ MCP 客户端用 stdio 启动 `.venv\Scripts\python.exe -m bangumi_agent.mcp_ser
 全部工具的用途、是否需要凭据、参数和返回字段见 [docs/tools.md](docs/tools.md)。其中：
 
 - 查询类工具只读，不修改收藏；带 `my_` 的需要本地 Token。
-- `preview_episode_watched`、`preview_watched_up_to`、`preview_episode_change` 只创建本地预览草稿，不修改网站。
-- `execute_episode_plan(plan_id)` 让客户端弹窗显示具体修改，你点确认后才写入并读回。拒绝、取消或客户端弹不出窗口时都不写入，这时可以改用下文的命令行批准。
+- `preview_*` 系列工具只创建本地预览草稿，不修改网站。
+- `execute_episode_plan`、`execute_subject_collection_plan`、`execute_v0_action_plan` 让客户端弹窗显示具体修改，你点确认后才写入并读回（或在本地显式开启信任模式且未读外部自由文本时跳过弹窗）。拒绝、取消或客户端弹不出窗口时都不写入，进度修改可以改用下文的命令行批准。
 
 ## 本人数据：Token 文件
 

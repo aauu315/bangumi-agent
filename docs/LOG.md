@@ -1527,7 +1527,31 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 - 发布受限：发日志、发话题、回复、各类吐槽、发时间线共 15 个接口要求 Cloudflare Turnstile 人机验证（服务端 `requireTurnstileToken`），外加登录接口。Agent 不能代过验证，这类发布需要用户本人在浏览器里完成验证。官方流程：`GET /p1/turnstile?redirect_uri=...` 打开验证页，用户通过后带令牌跳回客户端；redirect_uri 走白名单，第三方提交 PR 申请。代码里已列出 ani、banguLite、Anix、AniMikan、Kaku、bangumi-cmp 等客户端的回调，最近一次新增是 2026-08-19。本项目尚未申请，不借用别的客户端的回调。编辑、删除、点赞和收藏类接口的文档未列出该要求。
 - `PATCH /p1/collections/episodes/{episodeID}` 的 `batch` 字段说明是“看到当前章节”，即网页按钮对应的接口；S3-07 已用公开 API 的批量修改实现同样效果。
 
+### 2026-11-30 · 完成全站能力覆盖矩阵并收卡（维护对话）
+
+结论：`S8-01` 完成并标为 `done`，`learning` 保持 `not_checked`。依据本地 `work/bangumi-p1-openapi.json`（165 条路径 / 216 个操作）与 `work/bangumi-v0.yaml`（55 个接口，另附 `/calendar`）产出 [docs/coverage.md](coverage.md)，完成全站 6 大块能力盘点并按用户拍板落地排期与拆卡。
+
+| 核对项 / 差异点 | 原因与事实核对 | 怎样调整 | 证据 |
+|---|---|---|---|
+| 公开 `v0` 是否仍缺口？ | [v0-api-coverage.md](v0-api-coverage.md) 高频/中频虽标 `✅`，但 `subject_collection.py` 未开放书籍 `ep_status`/`vol_status`，且 `get_my_collections`/`get_my_collection` 仅绑定本人 | 第 1 块单独立出 `S8-04` 补齐两项尾项，标 `ready` 作为下一步入口 | `work/bangumi-v0.yaml`、`subject_collection.py`、`account_client.py` |
+| `/p1` 评分接口是否包含 VIB 评议分数？ | `SubjectRating` 仅含 `rank`、`count`（1~10 分人数分布）、`score`、`total`，当前 OpenAPI 快照无 `vib` 字段 | `docs/coverage.md` 与 `S8-05` 明确注明如实返回 1~10 分分布，不臆造 VIB 字段 | `work/bangumi-p1-openapi.json` |
+| 单集吐槽与实时流接口如何适应 MCP？ | `GET /p1/episodes/{episodeID}/comments` 无分页参数；`GET /p1/timeline/-/events` 为 SSE 长连接流 | 吐槽楼在工具层做条数/楼层截断；SSE 不适合单次工具调用，不接入 | `work/bangumi-p1-openapi.json` |
+| `/p1` 本人已发内容删除边界？ | OpenAPI 提供回复、吐槽、时间线及目录 `DELETE`，以及日志/话题 `PUT`/`PATCH` 编辑，无删除整篇日志或整个话题的接口 | `S8-08` 如实覆盖接口支持的编辑与删除范围，并对删除类工具标注 `destructiveHint=True` | `work/bangumi-p1-openapi.json` |
+| `/p1` Wiki 操作总数核对 | 全路径统计共有 49 个 `/p1/wiki/*` 操作（含 recent/历史/编辑/封面投票/锁条目） | `docs/coverage.md` 与占位卡 `S8-09` 按实测数 49 记载 | `work/bangumi-p1-openapi.json` |
+
+决策与边界确认：
+- 用户决定：将 `S5` 排期整体后移至成熟客户端全功能 MCP（`S8-04～S8-08`）完成后再启动；第 1/2/3 块确定要做（拆为 `S8-04`、`S8-05`、`S8-06`、`S8-07`、`S8-08` 五张产出卡）；第 4 块（Turnstile 新建发布 `S8-02`/`S8-03`）、第 5 块（Wiki `S8-09`）与第 6 块（未开放能力与本地扩展 `S8-10`）标为 `tbd`；新增 `tbd` 状态含义与 `docs/prototypes/` 原型存放约定。
+- 用户理解边界：用户基于调研线索拍板确定了 6 大块的取舍与优先级，但本轮未就“公开 API 与内部 API 的认证/稳定性差别”做独立口头复述验收，因此 `learning` 如实保持 `not_checked`。
+- 改动文件：`docs/coverage.md`（新建）、`AGENTS.md`、`docs/PLAN.md`、`PROJECT_STATUS.json`、`README.md`、`docs/LOG.md`。
+- 离线验证：`.venv\Scripts\python.exe -m unittest discover -s tests` 236 项通过，`.venv\Scripts\pyright.exe`（及 `uv run pyright`）0 报错；`PROJECT_STATUS.json` JSON 格式与任务集合校验通过。
+- 未验证范围：本轮未向 `/p1` 或 `v0` 发送新的真实 HTTP 请求，也未开始 `S8-04～S8-08` 代码编写。
+
 ## 开发流水
+
+## 2026-11-30 · 完成 S8-01 覆盖矩阵、补充 tbd 状态与原型约定、S5 后移并拆出 S8-04～S8-10（维护对话）
+
+- 新建 `docs/coverage.md`，依据 `work/bangumi-p1-openapi.json`（165 条路径 / 216 个操作）与 `work/bangumi-v0.yaml`（55 个接口）逐项列明第 1～6 块能力的接入方式、登录要求、读写属性、Turnstile 要求、风险与结论状态；在 `AGENTS.md` 与 `docs/PLAN.md` 补充 `tbd` 状态及前端原型统一存放 `docs/prototypes/` 约定。
+- 将 `S5` 排期后移至全功能 MCP 完成后（`S5-01` 回调为 `planned`）；拆出确定要做的产出卡 `S8-04`（公开 `v0` 尾项）、`S8-05`/`S8-06`（`/p1` 只读）、`S8-07`/`S8-08`（`/p1` 免 Turnstile 社交/通知与自管写入），将 `S8-02`/`S8-03` 与新立 `S8-09`/`S8-10` 标为 `tbd`；`S8-01` 收卡为 `done`，`current_task` / `next_task` 指向 `S8-04`（`ready`），同步更新 `README.md` 与本日志。详见 S8-01 节。
 
 ## 2026-11-30 · 升级 5-Tab 完整客户端原型并决定 S5 后移、优先补齐成熟客户端 MCP（1/2/3）
 
