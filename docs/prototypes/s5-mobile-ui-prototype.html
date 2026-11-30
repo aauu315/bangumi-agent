@@ -1,0 +1,2619 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bangumi Agent · Android UI 交互原型 (S5)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* Standalone browser defaults (when opened directly in Chrome/Edge outside IDE) */
+    :where(html) {
+      --background: #F6F5F7;
+      --card: #FFFFFF;
+      --border: #E5E1E6;
+      --foreground: #1F1B1D;
+      --muted-foreground: #6E6569;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :where(html:not(.light)) {
+        --background: #121113;
+        --card: #1C1A1E;
+        --border: #2E2A31;
+        --foreground: #F3EFF1;
+        --muted-foreground: #9D9398;
+      }
+    }
+
+    /* Scoped phone themes */
+    .phone-theme-light {
+      --bgm-bg: #FAF8F9;
+      --bgm-surface: #FFFFFF;
+      --bgm-surface-soft: #F4EFF1;
+      --bgm-surface-tint: #FDF1F3;
+      --bgm-border: #ECE4E6;
+      --bgm-ink: #241F21;
+      --bgm-ink-sub: #655D60;
+      --bgm-ink-muted: #988E91;
+      --bgm-coral: #E86F7D;
+      --bgm-coral-deep: #D14F5F;
+      --bgm-coral-soft: #FDECEF;
+      --bgm-coral-border: #F7C9D0;
+      --bgm-ok-bg: #ECF9F1;
+      --bgm-ok-ink: #1F7A4D;
+      --bgm-ok-border: #BCE7CE;
+      --bgm-warn-bg: #FEF5E7;
+      --bgm-warn-ink: #9A5504;
+      --bgm-warn-border: #F7D494;
+      --bgm-shield-bg: #EEF2FF;
+      --bgm-shield-ink: #364FC7;
+      --bgm-shield-border: #BAC8FF;
+      --bgm-err-bg: #FEF0F0;
+      --bgm-err-ink: #C93B3B;
+      --bgm-err-border: #F9C6C6;
+      --bgm-shadow: 0 2px 12px rgba(48, 24, 30, 0.05);
+      --bgm-nav-bg: rgba(255, 255, 255, 0.94);
+    }
+
+    .phone-theme-dark {
+      --bgm-bg: #151215;
+      --bgm-surface: #201C20;
+      --bgm-surface-soft: #2B252B;
+      --bgm-surface-tint: #332227;
+      --bgm-border: #352D33;
+      --bgm-ink: #F5F0F2;
+      --bgm-ink-sub: #B8ACB1;
+      --bgm-ink-muted: #84777D;
+      --bgm-coral: #F08694;
+      --bgm-coral-deep: #F59BA7;
+      --bgm-coral-soft: rgba(240, 134, 148, 0.16);
+      --bgm-coral-border: rgba(240, 134, 148, 0.35);
+      --bgm-ok-bg: rgba(47, 158, 102, 0.16);
+      --bgm-ok-ink: #6EE7A8;
+      --bgm-ok-border: rgba(47, 158, 102, 0.35);
+      --bgm-warn-bg: rgba(245, 158, 11, 0.16);
+      --bgm-warn-ink: #FCD34D;
+      --bgm-warn-border: rgba(245, 158, 11, 0.38);
+      --bgm-shield-bg: rgba(92, 124, 250, 0.18);
+      --bgm-shield-ink: #A5B4FC;
+      --bgm-shield-border: rgba(92, 124, 250, 0.38);
+      --bgm-err-bg: rgba(239, 68, 68, 0.16);
+      --bgm-err-ink: #FCA5A5;
+      --bgm-err-border: rgba(239, 68, 68, 0.38);
+      --bgm-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+      --bgm-nav-bg: rgba(28, 24, 28, 0.94);
+    }
+
+    .phone-scroll::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    .phone-scroll::-webkit-scrollbar-thumb {
+      background: rgba(152, 142, 145, 0.28);
+      border-radius: 999px;
+    }
+    .phone-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .pulse-dot {
+      animation: pulseSoft 1.3s ease-in-out infinite;
+    }
+
+    @keyframes sheetSlideUp {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .sheet-enter {
+      animation: sheetSlideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-[1280px] mx-auto px-4 py-5 lg:px-6 lg:py-6">
+
+    <!-- Studio Top Header -->
+    <header class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 mb-5 border-b border-[var(--border)]">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#E86F7D]/15 text-[#E86F7D] font-bold text-sm">B</span>
+          <h1 class="text-lg font-semibold tracking-tight text-[var(--foreground)]">Bangumi Agent · Android 端交互原型（S5 预览）</h1>
+          <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">可点击交互</span>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] mt-1">
+          基于 S5-01～S5-04 与 S4-06/S4-07 真实安全边界设计 · 手机框内所有 Tab、确认卡片、格子与设置均可直接点按体验
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-replay-onboarding" onclick="openOnboarding(1)"
+          class="text-xs px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] hover:border-[#E86F7D] text-[var(--foreground)] transition cursor-pointer flex items-center gap-1.5">
+          <span>✨</span><span>体验首次引导 (S5-01)</span>
+        </button>
+        <button id="btn-toggle-offline" onclick="toggleOfflineMode()"
+          class="text-xs px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] transition cursor-pointer flex items-center gap-1.5">
+          <span id="offline-pill-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span id="offline-pill-text">网络：在线</span>
+        </button>
+        <button id="btn-toggle-phone-theme" onclick="togglePhoneTheme()"
+          class="text-xs px-3 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] transition cursor-pointer flex items-center gap-1.5">
+          <span id="theme-icon">☀️</span>
+          <span id="theme-text">手机浅色主题</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Two-Column Stage -->
+    <div class="grid grid-cols-1 lg:grid-cols-[410px_1fr] gap-6 items-start">
+
+      <!-- Left: Realistic Phone Frame -->
+      <div class="flex flex-col items-center">
+        <div id="phone-chassis"
+          class="relative w-[382px] h-[786px] rounded-[46px] p-[10px] bg-neutral-900 shadow-2xl border-[3px] border-neutral-700/80 select-none">
+
+          <!-- Phone Screen Container -->
+          <div id="phone-screen"
+            class="phone-theme-light relative w-full h-full rounded-[36px] overflow-hidden flex flex-col"
+            style="background: var(--bgm-bg); color: var(--bgm-ink);">
+
+            <!-- Android Status Bar -->
+            <div class="shrink-0 h-8 px-6 pt-1.5 flex items-center justify-between text-xs font-medium relative z-20"
+              style="color: var(--bgm-ink);">
+              <span class="tabular-nums font-semibold">9:41</span>
+              <!-- Camera Punch Hole -->
+              <div class="w-3.5 h-3.5 rounded-full bg-neutral-950 border border-neutral-800 absolute left-1/2 -translate-x-1/2 top-2"></div>
+              <div class="flex items-center gap-1.5 text-xs">
+                <span id="status-net-badge" class="font-medium" style="color: var(--bgm-ink-sub);">5G</span>
+                <!-- Signal SVG -->
+                <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
+                  <rect x="1" y="10" width="2.5" height="4" rx="0.6" />
+                  <rect x="5" y="7.5" width="2.5" height="6.5" rx="0.6" />
+                  <rect x="9" y="5" width="2.5" height="9" rx="0.6" />
+                  <rect x="13" y="2.5" width="2.5" height="11.5" rx="0.6" opacity="0.35" />
+                </svg>
+                <!-- Battery SVG -->
+                <div class="flex items-center gap-0.5">
+                  <div class="w-5 h-2.5 rounded-[3px] border border-current p-[1.5px] flex items-center">
+                    <div class="w-3.5 h-full rounded-[1px] bg-current"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Persistent Trust Mode Banner (Shown across main app when Trust Mode is ON) -->
+            <div id="trust-mode-banner" class="hidden shrink-0 px-3.5 py-2 flex items-center justify-between gap-2 text-xs border-b z-20"
+              style="background: var(--bgm-warn-bg); color: var(--bgm-warn-ink); border-color: var(--bgm-warn-border);">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="shrink-0">⚡</span>
+                <span class="font-medium truncate">信任模式已开启 · 跳过确认（外部文本仍拦截）</span>
+              </div>
+              <button onclick="disableTrustModeFromBanner()"
+                class="shrink-0 px-2 py-0.5 rounded-md font-semibold cursor-pointer transition active:scale-95"
+                style="background: var(--bgm-warn-ink); color: #FFFFFF;">
+                一键关闭
+              </button>
+            </div>
+
+            <!-- Persistent Offline Banner (Shown when offline simulation is ON) -->
+            <div id="offline-banner" class="hidden shrink-0 px-3.5 py-1.5 flex items-center justify-between gap-2 text-xs border-b z-20"
+              style="background: var(--bgm-surface-soft); color: var(--bgm-ink-sub); border-color: var(--bgm-border);">
+              <span class="truncate">📡 离线模式 · 仅显示本地缓存（抓取于 14 分钟前，非最新）</span>
+              <button onclick="toggleOfflineMode()" class="shrink-0 underline font-medium cursor-pointer" style="color: var(--bgm-coral-deep);">重连</button>
+            </div>
+
+            <!-- Dynamic Screen Viewport -->
+            <div id="screen-body" class="flex-1 min-h-0 overflow-hidden relative flex flex-col">
+              <!-- Rendered by JS -->
+            </div>
+
+            <!-- Material 3 Bottom Navigation Bar -->
+            <nav id="bottom-nav"
+              class="shrink-0 px-2 pt-1.5 pb-4 border-t backdrop-blur-md grid grid-cols-4 gap-1 z-20"
+              style="background: var(--bgm-nav-bg); border-color: var(--bgm-border);">
+              <!-- Rendered by JS -->
+            </nav>
+
+            <!-- Android Gesture Pill -->
+            <div class="pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 w-28 h-1 rounded-full opacity-35 z-40"
+              style="background: var(--bgm-ink);"></div>
+
+            <!-- Overlay Container (Sheets / Modals / Onboarding) -->
+            <div id="overlay-root" class="hidden absolute inset-0 z-30 flex flex-col"></div>
+
+          </div>
+        </div>
+        <p class="text-xs text-[var(--muted-foreground)] mt-2.5 text-center">
+          360dp 级紧凑移动视口预览 · 支持鼠标滚轮与点击交互
+        </p>
+      </div>
+
+      <!-- Right: Interactive Scenario Sandbox & Design Guide -->
+      <div class="space-y-4">
+
+        <!-- Scenario Sandbox Card -->
+        <section class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <h2 class="text-sm font-semibold text-[var(--foreground)] flex items-center gap-2">
+              <span>🎛️</span>
+              <span>S5 核心状态与安全场景模拟器</span>
+            </h2>
+            <span class="text-xs text-[var(--muted-foreground)]">点击即在左侧手机中触发</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+            <button onclick="triggerScenario('confirm_episode')" id="sc-confirm_episode"
+              class="scenario-btn text-left p-2.5 rounded-lg border border-[var(--border)] hover:border-[#E86F7D] transition cursor-pointer bg-[var(--background)]">
+              <div class="text-xs font-semibold text-[var(--foreground)] flex items-center justify-between">
+                <span>1. 进度修改确认卡片</span>
+                <span class="text-xs text-[#E86F7D]">S5-03</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5 leading-snug">默认确认模式：展示中文名、前→后状态与防双击确认</p>
+            </button>
+
+            <button onclick="triggerScenario('trust_clean')" id="sc-trust_clean"
+              class="scenario-btn text-left p-2.5 rounded-lg border border-[var(--border)] hover:border-[#E86F7D] transition cursor-pointer bg-[var(--background)]">
+              <div class="text-xs font-semibold text-[var(--foreground)] flex items-center justify-between">
+                <span>2. 信任模式直写留痕</span>
+                <span class="text-xs text-amber-500">S4-06</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5 leading-snug">顶部亮起常驻警示条，干净请求跳过确认并读回</p>
+            </button>
+
+            <button onclick="triggerScenario('injection_downgrade')" id="sc-injection_downgrade"
+              class="scenario-btn text-left p-2.5 rounded-lg border border-[var(--border)] hover:border-[#E86F7D] transition cursor-pointer bg-[var(--background)]">
+              <div class="text-xs font-semibold text-[var(--foreground)] flex items-center justify-between">
+                <span>3. 提示注入自动降级</span>
+                <span class="text-xs text-indigo-400">S4-06</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5 leading-snug">信任模式中读取外部简介后，强制降级回人工确认</p>
+            </button>
+
+            <button onclick="triggerScenario('unknown_reconcile')" id="sc-unknown_reconcile"
+              class="scenario-btn text-left p-2.5 rounded-lg border border-[var(--border)] hover:border-[#E86F7D] transition cursor-pointer bg-[var(--background)]">
+              <div class="text-xs font-semibold text-[var(--foreground)] flex items-center justify-between">
+                <span>4. unknown 只读核对</span>
+                <span class="text-xs text-amber-500">S5-03</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5 leading-snug">模拟断网/杀进程后禁止重复写，提供只读 GET 核对</p>
+            </button>
+
+            <button onclick="triggerScenario('subject_and_entity')" id="sc-subject_and_entity"
+              class="scenario-btn text-left p-2.5 rounded-lg border border-[var(--border)] hover:border-[#E86F7D] transition cursor-pointer bg-[var(--background)]">
+              <div class="text-xs font-semibold text-[var(--foreground)] flex items-center justify-between">
+                <span>5. 整部评分 / 声优合并卡</span>
+                <span class="text-xs text-[#E86F7D]">S3-09/10</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5 leading-snug">整部作品评分短评修改 + 多角色声优单卡合并确认</p>
+            </button>
+
+            <button onclick="triggerScenario('context_compressed')" id="sc-context_compressed"
+              class="scenario-btn text-left p-2.5 rounded-lg border border-[var(--border)] hover:border-[#E86F7D] transition cursor-pointer bg-[var(--background)]">
+              <div class="text-xs font-semibold text-[var(--foreground)] flex items-center justify-between">
+                <span>6. 上下文压缩 + 长对话</span>
+                <span class="text-xs text-emerald-500">S4-07</span>
+              </div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-0.5 leading-snug">压缩提示胶囊 + 由本地数据库重写的计划真实状态</p>
+            </button>
+          </div>
+        </section>
+
+        <!-- Dynamic Context Guide Card -->
+        <section id="design-guide-panel" class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4">
+          <!-- Rendered dynamically by JS based on current screen/scenario -->
+        </section>
+
+        <!-- Design Language & Spec Summary -->
+        <section class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4">
+          <h3 class="text-sm font-semibold text-[var(--foreground)] mb-2.5 flex items-center gap-2">
+            <span>🎨</span>
+            <span>Bangumi 视觉规范（拍板后直接映射到 Compose Theme）</span>
+          </h3>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs mb-3">
+            <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+              <div class="w-full h-5 rounded-md mb-1.5 bg-[#E86F7D]"></div>
+              <div class="font-medium text-[var(--foreground)]">珊瑚主色</div>
+              <div class="text-[var(--muted-foreground)] font-mono">#E86F7D</div>
+            </div>
+            <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+              <div class="w-full h-5 rounded-md mb-1.5 bg-[#FDF1F3] border border-[#F7C9D0]"></div>
+              <div class="font-medium text-[var(--foreground)]">柔雾樱浅底</div>
+              <div class="text-[var(--muted-foreground)] font-mono">#FDF1F3</div>
+            </div>
+            <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+              <div class="w-full h-5 rounded-md mb-1.5 bg-[#FAF8F9] border border-[#ECE4E6]"></div>
+              <div class="font-medium text-[var(--foreground)]">暖白纸面底</div>
+              <div class="text-[var(--muted-foreground)] font-mono">#FAF8F9</div>
+            </div>
+            <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+              <div class="w-full h-5 rounded-md mb-1.5 bg-[#FEF5E7] border border-[#F7D494]"></div>
+              <div class="font-medium text-[var(--foreground)]">信任模式警示</div>
+              <div class="text-[var(--muted-foreground)] font-mono">#FEF5E7</div>
+            </div>
+          </div>
+          <div class="text-xs text-[var(--muted-foreground)] space-y-1 leading-relaxed">
+            <p><strong class="text-[var(--foreground)]">结构与层级：</strong> 4 个扁平一级 Tab（<span class="text-[var(--foreground)]">助手 / 在看 / 发现 / 设置</span>），二级详情统一使用流畅的底部抽屉（ModalBottomSheet），避免多层页面迷路。</p>
+            <p><strong class="text-[var(--foreground)]">安全视觉隔离：</strong> AI 回复与确认卡片严格区分外观——程序本地确认卡带独立边框、中文双语名、旧→新对比块与状态锁，明确标出“程序本地记录 · 非模型生成”。</p>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // Prototype State (Single reactive store driving all mobile screens)
+    // =========================================================================
+    const state = {
+      activeTab: 'chat', // 'chat' | 'watching' | 'discover' | 'settings'
+      phoneTheme: 'light', // 'light' | 'dark'
+      offlineMode: false,
+      trustMode: false,
+      activeScenario: 'confirm_episode',
+
+      // Credentials (S5-01)
+      hasDeepSeekKey: true,
+      deepSeekKeyMask: 'sk-••••••••••••9d2a',
+      deepSeekStatus: 'ok', // 'ok' | 'invalid' | 'network_err' | 'missing'
+      hasBangumiToken: true,
+      bangumiTokenMask: 'bgm_••••••••3a9f',
+      bangumiStatus: 'ok', // 'ok' | 'expired' | 'missing'
+      userNickname: '橘子汽水',
+      userUid: '812045',
+
+      // Watching collection filter & episodes
+      watchingFilter: 'doing', // 'doing' | 'wish' | 'collect' | 'on_hold' | 'dropped'
+      discoverSubTab: 'calendar', // 'calendar' | 'search'
+      selectedWeekday: 6, // 1..7 (Saturday)
+      searchQuery: '',
+      activeChatThinking: false,
+      chatTimerId: null,
+      activeOverlay: null, // 'ledger' | 'onboarding' | 'grid' | 'detail' | 'trust' | null
+      onboardTestState: 'ok', // 'ok' | 'invalid' | 'network'
+
+      // Anime catalog & mutable user episode states
+      subjects: [
+        {
+          id: 548818,
+          name: 'メダリスト 第2期',
+          name_cn: '金牌得主 第二季',
+          collectionType: 'doing',
+          score: 8.6,
+          myRate: 9,
+          rank: 142,
+          airDate: '2026-01-24',
+          airDay: 6,
+          totalEps: 12,
+          coverPalette: ['#F3A5B2', '#6C7AF0'],
+          coverGlyph: '⛸️',
+          meta_tags: ['运动', 'TV', '日本', '漫画改'],
+          tags: [
+            { name: '花样滑冰', count: 1480 },
+            { name: '热血', count: 920 },
+            { name: 'ENGI', count: 410 },
+            { name: '励志', count: 385 }
+          ],
+          summary: '在中部地区大会夺得优胜的结束祈与教练明浦路司，向着全日本花样滑冰锦标赛的更高舞台发起挑战。',
+          episodes: [
+            { id: 150101, sort: 1, ep: 1, type: 0, name: '銀盤の約束', name_cn: '银盘上的约定', status: 2, duration: '24:00', aired: true },
+            { id: 150102, sort: 2, ep: 2, type: 0, name: '氷上のステップ', name_cn: '冰上舞步', status: 2, duration: '24:00', aired: true },
+            { id: 150103, sort: 3, ep: 3, type: 0, name: '朝のリンク', name_cn: '清晨的滑冰场', status: 0, duration: '24:00', aired: true },
+            { id: 150104, sort: 4, ep: 4, type: 0, name: '三回転の壁', name_cn: '三周跳的高墙', status: 0, duration: '24:00', aired: true },
+            { id: 150105, sort: 5, ep: 5, type: 0, name: 'ライバルの視線', name_cn: '劲敌的视线', status: 0, duration: '24:00', aired: true },
+            { id: 150106, sort: 6, ep: 6, type: 0, name: '初めてのプログラム', name_cn: '第一套完整编舞', status: 0, duration: '24:00', aired: true },
+            { id: 150107, sort: 7, ep: 7, type: 0, name: '西日本大会へ', name_cn: '前往西日本大赛', status: 0, duration: '24:00', aired: true },
+            { id: 150108, sort: 8, ep: 8, type: 0, name: '光と影', name_cn: '光与影', status: 0, duration: '24:00', aired: true },
+            { id: 150109, sort: 9, ep: 9, type: 0, name: '栄光のスコア', name_cn: '荣耀的分数', status: 0, duration: '24:00', aired: false },
+            { id: 150110, sort: 10, ep: 10, type: 0, name: '約束の場所', name_cn: '约定之地', status: 0, duration: '24:00', aired: false },
+            { id: 150111, sort: 11, ep: 11, type: 0, name: 'フリースケーティング', name_cn: '自由滑', status: 0, duration: '24:00', aired: false },
+            { id: 150112, sort: 12, ep: 12, type: 0, name: 'メダリスト', name_cn: '金牌得主', status: 0, duration: '24:00', aired: false },
+          ]
+        },
+        {
+          id: 638497,
+          name: '正反対な君と僕 第2期',
+          name_cn: '相反的你和我 第二季',
+          collectionType: 'doing',
+          score: 8.3,
+          myRate: 8,
+          rank: 290,
+          airDate: '2026-10-04',
+          airDay: 6,
+          totalEps: 13,
+          coverPalette: ['#FF9EAA', '#F7C97E'],
+          coverGlyph: '🍋',
+          meta_tags: ['恋爱', '校园', 'TV', '漫画改'],
+          tags: [
+            { name: '校园', count: 1920 },
+            { name: '青春恋爱', count: 1640 },
+            { name: '阿贺泽茶子', count: 780 },
+            { name: '轻松搞笑', count: 650 }
+          ],
+          summary: '元气开朗却很在意周围目光的铃木，与坦率内向的谷同学，在高中最后一年继续着笨拙又温暖的日常。',
+          episodes: Array.from({ length: 13 }, (_, i) => ({
+            id: 160201 + i,
+            sort: i + 1,
+            ep: i + 1,
+            type: 0,
+            name: `Episode ${i + 1}`,
+            name_cn: i === 3 ? '文化祭的准备工作' : `第 ${i + 1} 集日常`,
+            status: i < 3 ? 2 : 0,
+            duration: '23:40',
+            aired: i < 8
+          }))
+        },
+        {
+          id: 400602,
+          name: '葬送のフリーレン',
+          name_cn: '葬送的芙莉莲',
+          collectionType: 'collect',
+          score: 8.9,
+          myRate: 9,
+          rank: 8,
+          airDate: '2023-09-29',
+          airDay: 5,
+          totalEps: 28,
+          coverPalette: ['#A8D5BA', '#7697C4'],
+          coverGlyph: '🪄',
+          meta_tags: ['奇幻', '冒险', 'TV', 'MADHOUSE'],
+          tags: [
+            { name: '公路片', count: 5210 },
+            { name: '奇幻', count: 4890 },
+            { name: '治愈', count: 4100 },
+            { name: '种崎敦美', count: 2300 }
+          ],
+          summary: '打倒魔王之后，寿命长久的精灵魔法使芙莉莲与新的伙伴踏上前往灵魂眠地“奥瑞欧尔”的旅途，重新理解人类与时间。',
+          episodes: Array.from({ length: 28 }, (_, i) => ({
+            id: 120001 + i,
+            sort: i + 1,
+            ep: i + 1,
+            type: 0,
+            name: `Episode ${i + 1}`,
+            name_cn: i === 0 ? '冒险的终结' : `第 ${i + 1} 集旅程`,
+            status: 2,
+            duration: '24:00',
+            aired: true
+          }))
+        },
+        {
+          id: 441234,
+          name: 'ダンダダン',
+          name_cn: '胆大党',
+          collectionType: 'doing',
+          score: 8.2,
+          myRate: 0,
+          rank: 355,
+          airDate: '2024-10-03',
+          airDay: 4,
+          totalEps: 12,
+          coverPalette: ['#E86F7D', '#3E3654'],
+          coverGlyph: '🛸',
+          meta_tags: ['科幻', '搞笑', '奇幻', 'Science SARU'],
+          tags: [
+            { name: '超自然', count: 2150 },
+            { name: '作画神回', count: 1840 },
+            { name: '汤浅政明风格', count: 720 }
+          ],
+          summary: '相信幽灵却否定外星人的绫濑桃，与坚信外星人存在的厄卡伦，被卷入一连串荒诞激烈的超自然事件。',
+          episodes: Array.from({ length: 12 }, (_, i) => ({
+            id: 140301 + i,
+            sort: i + 1,
+            ep: i + 1,
+            type: 0,
+            name: `Episode ${i + 1}`,
+            name_cn: `第 ${i + 1} 集`,
+            status: i < 8 ? 2 : (i === 8 ? 1 : 0),
+            duration: '23:50',
+            aired: true
+          }))
+        },
+        {
+          id: 253,
+          name: 'カウボーイビバップ',
+          name_cn: '星际牛仔',
+          collectionType: 'wish',
+          score: 9.1,
+          myRate: 0,
+          rank: 14,
+          airDate: '1998-04-03',
+          airDay: 5,
+          totalEps: 26,
+          coverPalette: ['#D98A4E', '#2A344B'],
+          coverGlyph: '🎷',
+          meta_tags: ['科幻', 'TV', '日本', '原创'],
+          tags: [
+            { name: '渡边信一郎', count: 4820 },
+            { name: '菅野洋子', count: 3910 },
+            { name: '星际牛仔', count: 3120 },
+            { name: 'SUNRISE', count: 2780 },
+            { name: '太空歌剧', count: 2150 }
+          ],
+          summary: '2071年，穿梭于太阳系追捕赏金犯的飞船“BEBOP号”成员斯派克、杰特、菲与艾德交织出的浪漫硬汉物语。',
+          episodes: Array.from({ length: 26 }, (_, i) => ({
+            id: 519 + i,
+            sort: i + 1,
+            ep: i + 1,
+            type: 0,
+            name: `Session ${i + 1}`,
+            name_cn: i === 0 ? '小行星布鲁斯' : `Session ${i + 1}`,
+            status: 0,
+            duration: '24:00',
+            aired: true
+          }))
+        },
+        {
+          id: 530002,
+          name: '放課後放送部',
+          name_cn: '放学后广播部（校园新番）',
+          collectionType: null,
+          score: 7.8,
+          myRate: 0,
+          rank: 810,
+          airDate: '2026-10-10',
+          airDay: 6,
+          totalEps: 12,
+          coverPalette: ['#96C6E8', '#E98FA1'],
+          coverGlyph: '🎙️',
+          meta_tags: ['校园', '日常', 'TV', '原创'],
+          tags: [
+            { name: '校园', count: 640 },
+            { name: '广播社', count: 412 },
+            { name: '青春日常', count: 388 }
+          ],
+          summary: '在面临废部危机的高中广播社里，性格迥异的四位社员围绕校园祭特别企划展开了热闹的午间广播。',
+          episodes: Array.from({ length: 12 }, (_, i) => ({
+            id: 170001 + i,
+            sort: i + 1,
+            ep: i + 1,
+            type: 0,
+            name: `Broadcast ${i + 1}`,
+            name_cn: `第 ${i + 1} 回广播`,
+            status: 0,
+            duration: '23:30',
+            aired: i < 6
+          }))
+        }
+      ],
+
+      // Chat stream items
+      chatItems: [],
+
+      // Operation Ledger (SQLite plans)
+      plans: {
+        '03dc665e': {
+          planId: '03dc665e',
+          kind: 'episode_up_to',
+          subjectId: 548818,
+          subjectName: '金牌得主 第二季',
+          subjectOrig: 'メダリスト 第2期',
+          subjectState: '在看',
+          summary: '把第 3、4、5 集标为「看过」（跳过已看过 第 1–2 集）',
+          episodeIds: [150103, 150104, 150105],
+          targetState: 2,
+          timelineNote: '会在你的 Bangumi 时间线生成进度动态',
+          status: 'draft', // 'draft' | 'executing' | 'verified' | 'cancelled' | 'unknown' | 'failed' | 'partial'
+          downgraded: false,
+          expiresIn: '14:48',
+          createdAt: '刚刚',
+          detail: ''
+        },
+        '8a19c420': {
+          planId: '8a19c420',
+          kind: 'episode_single',
+          subjectId: 638497,
+          subjectName: '相反的你和我 第二季',
+          subjectOrig: '正反対な君と僕 第2期',
+          subjectState: '在看',
+          summary: '把第 4 集「文化祭的准备工作」：未收藏 → 看过',
+          episodeIds: [160204],
+          targetState: 2,
+          timelineNote: '会在你的 Bangumi 时间线生成进度动态',
+          status: 'verified',
+          downgraded: false,
+          expiresIn: '—',
+          createdAt: '10 分钟前',
+          detail: '信任模式已执行并读回一致'
+        },
+        '9f22b104': {
+          planId: '9f22b104',
+          kind: 'episode_single',
+          subjectId: 441234,
+          subjectName: '胆大党',
+          subjectOrig: 'ダンダダン',
+          subjectState: '在看',
+          summary: '把第 9 集：想看 → 看过',
+          episodeIds: [140309],
+          targetState: 2,
+          timelineNote: '会在你的 Bangumi 时间线生成进度动态',
+          status: 'unknown',
+          downgraded: false,
+          expiresIn: '—',
+          createdAt: '昨天 23:12',
+          detail: '写入请求发出后网络连接断开，真实结果尚未核对'
+        },
+        'c410e772': {
+          planId: 'c410e772',
+          kind: 'subject_collection',
+          subjectId: 400602,
+          subjectName: '葬送的芙莉莲',
+          subjectOrig: '葬送のフリーレン',
+          subjectState: '看过',
+          summary: '修改评分：9 → 10 分 · 短评更新 · 非私密',
+          timelineNote: '仅修改评分与短评不改变收藏状态时，不生成时间线动态',
+          status: 'draft',
+          downgraded: false,
+          expiresIn: '14:20',
+          createdAt: '刚刚',
+          detail: ''
+        },
+        'e7710a91': {
+          planId: 'e7710a91',
+          kind: 'entity_collect',
+          subjectName: '跨类型批量收藏（共 3 项）',
+          subjectOrig: '合并单张确认卡',
+          subjectState: '角色 / 人物收藏',
+          summary: '收藏角色：芙莉莲（フリーレン）、菲伦（フェルン）；收藏人物：市之濑加那（市ノ瀬加那）',
+          timelineNote: '公开 v0 接口收藏角色/人物不生成时间线动态',
+          status: 'draft',
+          downgraded: false,
+          expiresIn: '14:35',
+          createdAt: '刚刚',
+          detail: ''
+        }
+      }
+    };
+
+    // =========================================================================
+    // Helper Functions & SVG Art
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function coverArtwork(subject, size = 'md') {
+      const [c1, c2] = subject.coverPalette || ['#F09199', '#8E9AAF'];
+      const dim = size === 'sm' ? 'w-11 h-14 text-lg rounded-lg' : size === 'lg' ? 'w-20 h-28 text-3xl rounded-xl' : 'w-14 h-20 text-2xl rounded-xl';
+      return `
+        <div class="${dim} shrink-0 relative overflow-hidden flex items-center justify-center shadow-sm border border-black/10"
+          style="background: linear-gradient(145deg, ${c1}, ${c2});">
+          <div class="absolute inset-0 opacity-25"
+            style="background: radial-gradient(circle at 22% 18%, rgba(255,255,255,0.85), transparent 55%);"></div>
+          <span class="relative z-10 drop-shadow-sm">${subject.coverGlyph}</span>
+          <div class="absolute bottom-0 inset-x-0 h-3 bg-gradient-to-t from-black/30 to-transparent"></div>
+        </div>`;
+    }
+
+    function statusBadgeInfo(status) {
+      const map = {
+        draft: { text: '待你确认 (draft)', bg: 'var(--bgm-coral-soft)', ink: 'var(--bgm-coral-deep)', border: 'var(--bgm-coral-border)' },
+        executing: { text: '执行并读回中…', bg: 'var(--bgm-surface-soft)', ink: 'var(--bgm-ink-sub)', border: 'var(--bgm-border)' },
+        verified: { text: '已修改并核对', bg: 'var(--bgm-ok-bg)', ink: 'var(--bgm-ok-ink)', border: 'var(--bgm-ok-border)' },
+        cancelled: { text: '已取消 · 零写入', bg: 'var(--bgm-surface-soft)', ink: 'var(--bgm-ink-muted)', border: 'var(--bgm-border)' },
+        unknown: { text: '结果未知 · 待核对', bg: 'var(--bgm-warn-bg)', ink: 'var(--bgm-warn-ink)', border: 'var(--bgm-warn-border)' },
+        failed: { text: '未生效 · 网站未变', bg: 'var(--bgm-err-bg)', ink: 'var(--bgm-err-ink)', border: 'var(--bgm-err-border)' },
+        partial: { text: '部分完成 · 已核对', bg: 'var(--bgm-warn-bg)', ink: 'var(--bgm-warn-ink)', border: 'var(--bgm-warn-border)' },
+      };
+      return map[status] || map.draft;
+    }
+
+    function collectionLabel(type) {
+      return { doing: '在看', wish: '想看', collect: '看过', on_hold: '搁置', dropped: '抛弃' }[type] || '未收藏';
+    }
+
+    function epStatusLabel(status) {
+      return { 0: '未收藏', 1: '想看', 2: '看过', 3: '抛弃' }[status] || '未收藏';
+    }
+
+    function getSubject(id) {
+      return state.subjects.find(s => s.id === id);
+    }
+
+    function watchedCount(subject) {
+      return subject.episodes.filter(e => e.status === 2).length;
+    }
+
+    // =========================================================================
+    // Scenario Definitions (Load realistic conversation threads & states)
+    // =========================================================================
+    function loadScenario(name) {
+      state.activeScenario = name;
+      state.activeChatThinking = false;
+      closeOverlay();
+
+      if (name === 'confirm_episode') {
+        state.activeTab = 'chat';
+        state.trustMode = false;
+        // Reset plan 03dc665e to draft for fresh confirmation demo
+        const subj = getSubject(548818);
+        subj.episodes.forEach((e, idx) => { e.status = idx < 2 ? 2 : 0; });
+        state.plans['03dc665e'].status = 'draft';
+        state.plans['03dc665e'].downgraded = false;
+        state.plans['03dc665e'].detail = '';
+
+        state.chatItems = [
+          {
+            kind: 'user',
+            text: '我今天看到《金牌得主 第二季》第 5 集了，帮我标一下进度。'
+          },
+          {
+            kind: 'tools',
+            items: [
+              { label: '查看我的收藏', tool: 'get_my_collections', status: 'done', detail: '已定位条目 #548818（在看，第 1–2 集已看过）' },
+              { label: '准备标记看到第几集（要你确认后才会修改）', tool: 'preview_watched_up_to', status: 'done', detail: '已创建本地草稿 03dc665e · 零远程写入' }
+            ]
+          },
+          {
+            kind: 'assistant',
+            text: '我查到你目前在看《金牌得主 第二季》，第 1、2 集已经标为「看过」。我已经为你准备好把第 3～5 集标为「看过」的本地预览草稿，请核对下方卡片后点击确认：'
+          },
+          {
+            kind: 'plan_card',
+            planId: '03dc665e'
+          }
+        ];
+      } else if (name === 'trust_clean') {
+        state.activeTab = 'chat';
+        state.trustMode = true;
+        const subj = getSubject(638497);
+        subj.episodes[3].status = 2;
+        state.plans['8a19c420'].status = 'verified';
+
+        state.chatItems = [
+          {
+            kind: 'system_note',
+            text: '⚡ 已在本地设置开启「信任模式」：干净指令将自动执行并读回核对'
+          },
+          {
+            kind: 'user',
+            text: '帮我把《相反的你和我 第二季》第 4 集标为看过。'
+          },
+          {
+            kind: 'tools',
+            items: [
+              { label: '查看我的观看进度', tool: 'get_my_episode_states', status: 'done', detail: '只读结构化查询 · 无外部自由文本' },
+              { label: '信任模式自动执行并读回核对', tool: 'preview_episode_change → execute', status: 'done', detail: '跳过确认 · 仍走过期/冲突/写后读回检查' }
+            ]
+          },
+          {
+            kind: 'plan_card',
+            planId: '8a19c420'
+          },
+          {
+            kind: 'assistant',
+            text: '已通过本地信任模式完成修改，并读回 Bangumi 确认第 4 集「文化祭的准备工作」状态现为「看过」。'
+          }
+        ];
+      } else if (name === 'injection_downgrade') {
+        state.activeTab = 'chat';
+        state.trustMode = true;
+        const subj = getSubject(548818);
+        subj.episodes.forEach((e, idx) => { e.status = idx < 2 ? 2 : 0; });
+        state.plans['03dc665e'].status = 'draft';
+        state.plans['03dc665e'].downgraded = true;
+        state.plans['03dc665e'].detail = '';
+
+        state.chatItems = [
+          {
+            kind: 'user',
+            text: '帮我看看《金牌得主 第二季》的简介，顺便把看到第 5 集标一下。'
+          },
+          {
+            kind: 'tools',
+            items: [
+              { label: '查看条目详情（含外部公开简介）', tool: 'get_subject', status: 'taint', detail: '已标记外部不可信文本污点 · 触发防注入策略' },
+              { label: '准备标记看到第几集（已降级为手动确认）', tool: 'preview_watched_up_to', status: 'done', detail: '虽然当前处于信任模式，但本轮已强制降级回确认卡' }
+            ]
+          },
+          {
+            kind: 'assistant',
+            text: '简介已为你查好：《金牌得主 第二季》讲述结束祈与明浦路司向全日本锦标赛发起挑战的故事。\n\n另外，因为本轮读取了网站外部公开简介内容，为防止隐藏在网页文本中的提示注入误触发修改，系统已自动降级安全策略，请你在下方确认：'
+          },
+          {
+            kind: 'plan_card',
+            planId: '03dc665e'
+          }
+        ];
+      } else if (name === 'unknown_reconcile') {
+        state.activeTab = 'chat';
+        state.trustMode = false;
+        state.plans['9f22b104'].status = 'unknown';
+        state.plans['9f22b104'].detail = '写入请求发出后网络连接断开（或 App 曾被系统后台结束），真实结果尚未核对';
+
+        state.chatItems = [
+          {
+            kind: 'user',
+            text: '帮我把《胆大党》第 9 集标为看过。'
+          },
+          {
+            kind: 'tools',
+            items: [
+              { label: '准备修改章节状态', tool: 'preview_episode_change', status: 'done', detail: '草稿 9f22b104 已批准，写入请求发出时连接中断' }
+            ]
+          },
+          {
+            kind: 'plan_card',
+            planId: '9f22b104'
+          },
+          {
+            kind: 'assistant',
+            text: '刚才在提交修改时网络连接中断了。为避免重复写入或在网站产生意外修改，系统已锁住重新发送，请点击上方卡片的「只读核对真实状态」来确认《胆大党》第 9 集在官网的真实状态。'
+          }
+        ];
+      } else if (name === 'subject_and_entity') {
+        state.activeTab = 'chat';
+        state.trustMode = false;
+        state.plans['c410e772'].status = 'draft';
+        state.plans['e7710a91'].status = 'draft';
+
+        state.chatItems = [
+          {
+            kind: 'user',
+            text: '把《葬送的芙莉莲》改成 10 分，顺便把角色芙莉莲、菲伦和声优市之濑加那一起收藏了吧。'
+          },
+          {
+            kind: 'tools',
+            items: [
+              { label: '准备修改整部作品收藏（要你确认后才会修改）', tool: 'preview_subject_collection', status: 'done', detail: '已核对当前收藏与评分变化' },
+              { label: '准备收藏或取消收藏对象（要你确认后才会修改）', tool: 'preview_entity_collect', status: 'done', detail: '已自动补全双语中文名并合并为 1 份跨类型计划' }
+            ]
+          },
+          {
+            kind: 'assistant',
+            text: '我已经把整部作品评分修改，以及跨类型的 3 项角色/声优收藏分别整理成清晰预览卡片，均显示中文名称。请逐张核对确认：'
+          },
+          { kind: 'plan_card', planId: 'c410e772' },
+          { kind: 'plan_card', planId: 'e7710a91' }
+        ];
+      } else if (name === 'context_compressed') {
+        state.activeTab = 'chat';
+        state.trustMode = false;
+        state.plans['03dc665e'].status = 'draft';
+        state.plans['03dc665e'].downgraded = false;
+
+        state.chatItems = [
+          {
+            kind: 'compression_pill',
+            text: '较早的 14 条对话已压缩 · 保留条目 ID #400602 / #548818 与程序核实的计划台账'
+          },
+          {
+            kind: 'system_note',
+            text: '【程序记录】计划 03dc665e 当前状态：draft（尚未执行，Bangumi 未修改）'
+          },
+          {
+            kind: 'user',
+            text: '我刚才让你准备的《金牌得主 第二季》进度改好了吗？'
+          },
+          {
+            kind: 'assistant',
+            text: '还没有改动你的 Bangumi 账号哦。根据程序本地记录，计划 03dc665e（把《金牌得主 第二季》第 3～5 集标为看过）目前仍是「待确认草稿」状态，需要你亲自点下面卡片中的确认按钮才会执行：'
+          },
+          { kind: 'plan_card', planId: '03dc665e' }
+        ];
+      }
+
+      renderAll();
+    }
+
+    function triggerScenario(name) {
+      loadScenario(name);
+    }
+
+    // =========================================================================
+    // Interactive Plan Actions (Confirm / Decline / Read-Only Check / Double-Tap Guard)
+    // =========================================================================
+    function confirmPlan(planId) {
+      const plan = state.plans[planId];
+      if (!plan || plan.status !== 'draft') return; // Double-tap guard!
+
+      if (state.offlineMode) {
+        alert('当前处于模拟离线状态：无法向 Bangumi 提交写入。草稿已安全保留在本地 SQLite 中，联网后再确认即可。');
+        return;
+      }
+
+      // Immediately enter locked executing state
+      plan.status = 'executing';
+      renderAll();
+
+      setTimeout(() => {
+        plan.status = 'verified';
+        plan.detail = '已写入 Bangumi 并完成 GET 读回核对，状态完全一致';
+
+        // Mutate real watching state so Watching tab reflects the change!
+        if (plan.subjectId && plan.episodeIds) {
+          const subj = getSubject(plan.subjectId);
+          if (subj) {
+            subj.episodes.forEach(ep => {
+              if (plan.episodeIds.includes(ep.id)) ep.status = plan.targetState;
+            });
+          }
+        }
+        if (planId === 'c410e772') {
+          const frieren = getSubject(400602);
+          if (frieren) frieren.myRate = 10;
+        }
+        renderAll();
+      }, 650);
+    }
+
+    function declinePlan(planId) {
+      const plan = state.plans[planId];
+      if (!plan || plan.status !== 'draft') return;
+      plan.status = 'cancelled';
+      plan.detail = '你取消了本次修改，零远程写入';
+      renderAll();
+    }
+
+    function reconcileUnknownPlan(planId) {
+      const plan = state.plans[planId];
+      if (!plan || plan.status !== 'unknown') return;
+      if (state.offlineMode) {
+        alert('当前离线，无法连接 Bangumi 进行只读核对。请恢复网络后再点击核对，系统不会盲目重发写入。');
+        return;
+      }
+      plan.status = 'executing';
+      plan.detail = '正在发送只读 GET 请求核对官网真实状态…';
+      renderAll();
+      if (state.activeOverlay === 'ledger') openOperationLedger();
+
+      setTimeout(() => {
+        plan.status = 'verified';
+        plan.detail = '只读核对完成：官网上《胆大党》第 9 集确已更新为「看过」，无需再次操作';
+        const dandadan = getSubject(441234);
+        if (dandadan && dandadan.episodes[8]) dandadan.episodes[8].status = 2;
+        renderAll();
+        if (state.activeOverlay === 'ledger') openOperationLedger();
+      }, 750);
+    }
+
+    function resetDemoPlan(planId) {
+      const plan = state.plans[planId];
+      if (!plan) return;
+      if (planId === '9f22b104') {
+        plan.status = 'unknown';
+        plan.detail = '写入请求发出后网络连接断开，真实结果尚未核对';
+      } else {
+        plan.status = 'draft';
+        plan.detail = '';
+      }
+      renderAll();
+    }
+
+    // =========================================================================
+    // Chat Interaction (Send Custom Message or Quick Chip)
+    // =========================================================================
+    function sendChatMessage(presetText) {
+      const input = document.getElementById('chat-input');
+      const text = (presetText ?? (input ? input.value : '')).trim();
+      if (!text || state.activeChatThinking) return;
+      if (input && !presetText) input.value = '';
+
+      if (state.offlineMode) {
+        state.chatItems.push({ kind: 'user', text });
+        state.chatItems.push({
+          kind: 'assistant',
+          text: '📡 当前处于离线模式，无法连接 DeepSeek 或 Bangumi 接口。你可以先在「在看」和「发现」页面浏览本地缓存，或恢复网络后再发给我。'
+        });
+        renderAll();
+        return;
+      }
+
+      if (!state.hasDeepSeekKey || state.deepSeekStatus !== 'ok') {
+        state.chatItems.push({ kind: 'user', text });
+        state.chatItems.push({
+          kind: 'error_action',
+          title: '需要配置有效的模型密钥才能对话',
+          desc: '公开搜索与放送表在「发现」页可免 Key 直接使用；AI 对话需在本地配置 DeepSeek Key。',
+          actionLabel: '前往设置配置 Key',
+          actionFn: "switchTab('settings')"
+        });
+        renderAll();
+        return;
+      }
+
+      state.chatItems.push({ kind: 'user', text });
+      state.activeChatThinking = true;
+      renderAll();
+
+      state.chatTimerId = setTimeout(() => {
+        state.chatTimerId = null;
+        state.activeChatThinking = false;
+
+        if (text.includes('校园') || text.includes('今天')) {
+          state.chatItems.push({
+            kind: 'tools',
+            items: [
+              { label: '查看每日放送', tool: 'get_calendar', status: 'done', detail: '获取星期六放送条目（单次请求，不含标签）' },
+              { label: '查看条目详情（补查标签与简介）', tool: 'get_subject', status: state.trustMode ? 'taint' : 'done', detail: '核对 #548818《金牌得主》、#530002《放学后广播部》标签' }
+            ]
+          });
+          state.chatItems.push({
+            kind: 'assistant',
+            text: '今天（周六）共有 3 部在播作品，按条目详情中的 `meta_tags` 与用户标签筛选，符合「校园」题材的是：\n\n• **《相反的你和我 第二季》**（#638497）— 标签：校园(1920)、青春恋爱\n• **《放学后广播部》**（#530002）— 标签：校园(640)、广播社\n\n注：《金牌得主 第二季》今天也更新，但标签是花样滑冰/运动，不属于校园题材。'
+          });
+        } else if (text.includes('声优') || text.includes('石见')) {
+          state.chatItems.push({
+            kind: 'tools',
+            items: [
+              { label: '搜索人物“石见舞菜香”', tool: 'search_persons', status: state.trustMode ? 'taint' : 'done', detail: '已提取简体中文名与职业信息' },
+              { label: '查看人物参与作品', tool: 'get_person_subjects', status: 'done', detail: '已匹配近期配音列表' }
+            ]
+          });
+          state.chatItems.push({
+            kind: 'assistant',
+            text: '为你查到声优 **石见舞菜香**（#30902）的代表与近期参与动画：\n• 《水果篮子》— 本田透\n• 《【我推的孩子】》— 黑川茜\n• 《葬送的芙莉莲》— 莉妮耶\n\n如果想直接收藏这位声优，告诉我一声，我会生成确认卡片给你核对。'
+          });
+        } else if (text.includes('9分') || text.includes('评分') || text.includes('芙莉莲')) {
+          state.plans['c410e772'].status = 'draft';
+          state.plans['c410e772'].downgraded = state.trustMode;
+          state.chatItems.push({
+            kind: 'tools',
+            items: [
+              { label: '准备修改整部作品收藏（要你确认后才会修改）', tool: 'preview_subject_collection', status: 'done', detail: '已生成本地草稿 c410e772' }
+            ]
+          });
+          state.chatItems.push({
+            kind: 'assistant',
+            text: '已经为你准备好《葬送的芙莉莲》整部作品收藏修改草稿，请确认：'
+          });
+          state.chatItems.push({ kind: 'plan_card', planId: 'c410e772' });
+        } else {
+          state.chatItems.push({
+            kind: 'tools',
+            items: [
+              { label: `搜索“${text.slice(0, 14)}”`, tool: 'search_subjects', status: 'done', detail: '返回结构化匹配候选与 meta_tags' }
+            ]
+          });
+          state.chatItems.push({
+            kind: 'assistant',
+            text: `已收到你的问题「${text}」。本地 Agent 已通过安全只读工具完成检索，如需对 Bangumi 账号进行任何修改，都会先为你生成清晰中文预览卡片（或按你的信任模式设置执行）。`
+          });
+        }
+        renderAll();
+      }, 1200);
+    }
+
+    // =========================================================================
+    // Trust Mode & Settings Interactions
+    // =========================================================================
+    function disableTrustModeFromBanner() {
+      state.trustMode = false;
+      if (state.activeTab === 'chat') {
+        state.chatItems.push({
+          kind: 'system_note',
+          text: '🛡️ 已切回「默认逐项确认模式」：后续修改均需你本人点击确认卡片'
+        });
+      }
+      renderAll();
+    }
+
+    function toggleTrustModeRequest() {
+      if (state.trustMode) {
+        disableTrustModeFromBanner();
+        return;
+      }
+      // Show explicit local confirmation modal before enabling trust mode
+      openTrustConfirmModal();
+    }
+
+    function confirmEnableTrustMode() {
+      state.trustMode = true;
+      closeOverlay();
+      if (state.activeTab === 'chat') {
+        state.chatItems.push({
+          kind: 'system_note',
+          text: '⚡ 已在本地设置开启「信任模式」：干净指令跳过确认，读取外部文本仍自动降级'
+        });
+      }
+      renderAll();
+    }
+
+    function testDeepSeekConnection(mode = 'ok') {
+      if (state.offlineMode) {
+        state.deepSeekStatus = 'network_err';
+      } else {
+        state.deepSeekStatus = mode;
+      }
+      renderAll();
+    }
+
+    function replaceDeepSeekKey() {
+      state.hasDeepSeekKey = true;
+      state.deepSeekKeyMask = 'sk-••••••••••••7k4x';
+      state.deepSeekStatus = state.offlineMode ? 'network_err' : 'ok';
+      renderAll();
+    }
+
+    function deleteDeepSeekKey() {
+      state.hasDeepSeekKey = false;
+      state.deepSeekStatus = 'missing';
+      renderAll();
+    }
+
+    function verifyBangumiToken(mode = 'ok') {
+      state.bangumiStatus = mode;
+      renderAll();
+    }
+
+    function replaceBangumiToken() {
+      state.hasBangumiToken = true;
+      state.bangumiTokenMask = 'bgm_••••••••9c1e';
+      state.bangumiStatus = 'ok';
+      renderAll();
+    }
+
+    function deleteBangumiToken() {
+      state.hasBangumiToken = false;
+      state.bangumiStatus = 'missing';
+      renderAll();
+    }
+
+    // =========================================================================
+    // Screen Renderers
+    // =========================================================================
+    function renderChatScreen() {
+      const ledgerBadgeCount = Object.values(state.plans).filter(p => p.status === 'unknown' || p.status === 'draft').length;
+
+      let html = `
+        <!-- Top App Bar -->
+        <div class="shrink-0 px-4 py-2.5 flex items-center justify-between border-b"
+          style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-white text-sm shadow-sm shrink-0"
+              style="background: linear-gradient(135deg, #F28B97, #E25E6E);">B</div>
+            <div class="min-w-0">
+              <div class="text-sm font-semibold leading-tight truncate">Bangumi 助手</div>
+              <div class="text-xs leading-tight flex items-center gap-1 mt-0.5" style="color: var(--bgm-ink-muted);">
+                <span class="w-1.5 h-1.5 rounded-full ${state.hasDeepSeekKey && state.deepSeekStatus === 'ok' && !state.offlineMode ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+                <span class="truncate">${state.offlineMode ? '离线缓存模式' : (state.hasDeepSeekKey ? 'DeepSeek 预设 · 本地执行' : '未配置模型 Key（可公开查询）')}</span>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="openOperationLedger()"
+              class="relative px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1 cursor-pointer transition active:scale-95"
+              style="background: var(--bgm-surface-soft); color: var(--bgm-ink-sub);">
+              <span>📋</span><span>记录</span>
+              ${ledgerBadgeCount > 0 ? `<span class="w-4 h-4 rounded-full text-[11px] text-white flex items-center justify-center font-semibold" style="background: var(--bgm-coral);">${ledgerBadgeCount}</span>` : ''}
+            </button>
+            <button onclick="startFreshChat()"
+              class="px-2.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition active:scale-95"
+              style="background: var(--bgm-surface-soft); color: var(--bgm-ink-sub);" title="新对话">
+              + 新对话
+            </button>
+          </div>
+        </div>
+
+        <!-- Chat Message Stream -->
+        <div id="chat-stream" class="flex-1 min-h-0 overflow-y-auto phone-scroll px-3.5 py-3 space-y-3">
+      `;
+
+      state.chatItems.forEach((item, idx) => {
+        if (item.kind === 'compression_pill') {
+          html += `
+            <div class="flex items-center gap-2 my-1">
+              <div class="h-px flex-1" style="background: var(--bgm-border);"></div>
+              <span class="text-xs px-2.5 py-1 rounded-full border text-center"
+                style="background: var(--bgm-surface-soft); color: var(--bgm-ink-muted); border-color: var(--bgm-border);">
+                🗜️ ${escapeHtml(item.text)}
+              </span>
+              <div class="h-px flex-1" style="background: var(--bgm-border);"></div>
+            </div>`;
+        } else if (item.kind === 'system_note') {
+          html += `
+            <div class="text-xs px-3 py-2 rounded-xl border text-center leading-relaxed"
+              style="background: var(--bgm-surface-soft); color: var(--bgm-ink-sub); border-color: var(--bgm-border);">
+              ${escapeHtml(item.text)}
+            </div>`;
+        } else if (item.kind === 'user') {
+          html += `
+            <div class="flex justify-end">
+              <div class="max-w-[84%] px-3.5 py-2.5 rounded-2xl rounded-br-sm text-[13px] leading-relaxed border"
+                style="background: var(--bgm-coral-soft); color: var(--bgm-ink); border-color: var(--bgm-coral-border);">
+                ${escapeHtml(item.text)}
+              </div>
+            </div>`;
+        } else if (item.kind === 'tools') {
+          html += `
+            <details class="rounded-xl border overflow-hidden group"
+              style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+              <summary class="px-3 py-2 text-xs flex items-center justify-between cursor-pointer list-none"
+                style="color: var(--bgm-ink-sub);">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="inline-flex w-4 h-4 rounded-full items-center justify-center text-[11px] shrink-0"
+                    style="background: var(--bgm-ok-bg); color: var(--bgm-ok-ink);">✓</span>
+                  <span class="truncate font-medium">已执行 ${item.items.length} 项工具调用 · ${escapeHtml(item.items[item.items.length - 1].label)}</span>
+                </div>
+                <span class="text-xs shrink-0 ml-2" style="color: var(--bgm-ink-muted);">展开 ▾</span>
+              </summary>
+              <div class="px-3 pb-2.5 pt-1 border-t space-y-1.5" style="border-color: var(--bgm-border);">
+                ${item.items.map(t => `
+                  <div class="flex items-start gap-2 text-xs">
+                    <span class="shrink-0 mt-0.5">${t.status === 'taint' ? '🛡️' : '•'}</span>
+                    <div class="min-w-0">
+                      <div class="font-medium" style="color: ${t.status === 'taint' ? 'var(--bgm-shield-ink)' : 'var(--bgm-ink)'};">${escapeHtml(t.label)}</div>
+                      <div class="text-xs" style="color: var(--bgm-ink-muted);">${escapeHtml(t.tool)} · ${escapeHtml(t.detail)}</div>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </details>`;
+        } else if (item.kind === 'assistant') {
+          const formatted = escapeHtml(item.text)
+            .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+            .replace(/\n/g, '<br/>');
+          html += `
+            <div class="flex justify-start">
+              <div class="max-w-[92%] px-3.5 py-2.5 rounded-2xl rounded-tl-sm text-[13px] leading-relaxed border"
+                style="background: var(--bgm-surface); color: var(--bgm-ink); border-color: var(--bgm-border); box-shadow: var(--bgm-shadow);">
+                ${formatted}
+              </div>
+            </div>`;
+        } else if (item.kind === 'error_action') {
+          html += `
+            <div class="rounded-2xl border p-3.5 space-y-2"
+              style="background: var(--bgm-err-bg); border-color: var(--bgm-err-border); color: var(--bgm-err-ink);">
+              <div class="text-xs font-semibold flex items-center gap-1.5">
+                <span>⚠️</span><span>${escapeHtml(item.title)}</span>
+              </div>
+              <p class="text-xs leading-relaxed opacity-90">${escapeHtml(item.desc)}</p>
+              <button onclick="${item.actionFn}"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer"
+                style="background: var(--bgm-err-ink);">
+                ${escapeHtml(item.actionLabel)}
+              </button>
+            </div>`;
+        } else if (item.kind === 'plan_card') {
+          html += renderPlanCard(item.planId);
+        }
+      });
+
+      if (state.activeChatThinking) {
+        html += `
+          <div class="flex items-center gap-2 px-3 py-2 rounded-xl border text-xs w-fit"
+            style="background: var(--bgm-surface); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+            <span class="w-2 h-2 rounded-full pulse-dot" style="background: var(--bgm-coral);"></span>
+            <span>正在思考并调用工具……</span>
+          </div>`;
+      }
+
+      html += `</div>`;
+
+      // Quick Prompt Chips + Input Bar
+      html += `
+        <div class="shrink-0 border-t pt-2 pb-2 px-3 space-y-2"
+          style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            <button onclick="triggerScenario('confirm_episode')" class="shrink-0 px-2.5 py-1 rounded-full text-xs border cursor-pointer whitespace-nowrap"
+              style="background: var(--bgm-surface-soft); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+              📺 标《金牌得主》看到第5集
+            </button>
+            <button onclick="sendChatMessage('今天播的动画里有哪些校园题材？')" class="shrink-0 px-2.5 py-1 rounded-full text-xs border cursor-pointer whitespace-nowrap"
+              style="background: var(--bgm-surface-soft); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+              🔍 今天播的校园动画
+            </button>
+            <button onclick="sendChatMessage('给《葬送的芙莉莲》改10分')" class="shrink-0 px-2.5 py-1 rounded-full text-xs border cursor-pointer whitespace-nowrap"
+              style="background: var(--bgm-surface-soft); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+              ⭐ 芙莉莲打10分
+            </button>
+            <button onclick="sendChatMessage('查声优石见舞菜香')" class="shrink-0 px-2.5 py-1 rounded-full text-xs border cursor-pointer whitespace-nowrap"
+              style="background: var(--bgm-surface-soft); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+              🎙️ 查声优石见舞菜香
+            </button>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="chat-input" type="text" placeholder="问番剧、查进度或让助手准备修改…"
+              onkeydown="if(event.key==='Enter') sendChatMessage()"
+              class="flex-1 min-w-0 px-3.5 py-2 rounded-full text-xs border outline-none"
+              style="background: var(--bgm-surface-soft); border-color: var(--bgm-border); color: var(--bgm-ink);" />
+            ${state.activeChatThinking ? `
+              <button onclick="cancelChatThinking()"
+                class="shrink-0 px-3 h-9 rounded-full flex items-center justify-center text-white text-xs font-semibold shadow-sm cursor-pointer active:scale-95 transition"
+                style="background: var(--bgm-err-ink);" title="取消当前任务">
+                ■ 停止
+              </button>` : `
+              <button onclick="sendChatMessage()"
+                class="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold shadow-sm cursor-pointer active:scale-95 transition"
+                style="background: var(--bgm-coral);" title="发送">
+                ↑
+              </button>`}
+          </div>
+        </div>
+      `;
+
+      return html;
+    }
+
+    function renderPlanCard(planId) {
+      const plan = state.plans[planId];
+      if (!plan) return '';
+      const badge = statusBadgeInfo(plan.status);
+      const subj = plan.subjectId ? getSubject(plan.subjectId) : null;
+
+      return `
+        <div class="rounded-2xl border overflow-hidden"
+          style="background: var(--bgm-surface); border-color: ${badge.border}; box-shadow: var(--bgm-shadow);">
+
+          <!-- Program-owned Header Strip (Visually proves NOT AI text) -->
+          <div class="px-3.5 py-2 flex items-center justify-between gap-2 border-b text-xs"
+            style="background: var(--bgm-surface-soft); border-color: var(--bgm-border);">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="font-semibold" style="color: var(--bgm-ink);">程序本地预览</span>
+              <span class="font-mono" style="color: var(--bgm-ink-muted);">#${plan.planId}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full font-semibold border shrink-0"
+              style="background: ${badge.bg}; color: ${badge.ink}; border-color: ${badge.border};">
+              ${badge.text}
+            </span>
+          </div>
+
+          <!-- Prompt Injection Downgrade Guard Notice -->
+          ${plan.downgraded && plan.status === 'draft' ? `
+            <div class="px-3.5 py-2 border-b text-xs flex items-start gap-2 leading-snug"
+              style="background: var(--bgm-shield-bg); color: var(--bgm-shield-ink); border-color: var(--bgm-shield-border);">
+              <span class="shrink-0 mt-0.5">🛡️</span>
+              <div><strong>提示注入防线已触发：</strong>本轮读取了外部公开自由文本，已从信任模式自动降级为必须由你本人点击确认。</div>
+            </div>` : ''}
+
+          <!-- Plan Subject & Diff Body -->
+          <div class="p-3.5 space-y-2.5">
+            <div class="flex items-start gap-2.5">
+              ${subj ? coverArtwork(subj, 'sm') : `
+                <div class="w-11 h-14 rounded-lg shrink-0 flex items-center justify-center text-lg border"
+                  style="background: var(--bgm-coral-soft); border-color: var(--bgm-coral-border);">🎭</div>`}
+              <div class="min-w-0 flex-1">
+                <div class="text-sm font-semibold leading-snug truncate" style="color: var(--bgm-ink);">${escapeHtml(plan.subjectName)}</div>
+                <div class="text-xs truncate mt-0.5" style="color: var(--bgm-ink-muted);">${escapeHtml(plan.subjectOrig)}</div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                  <span class="text-xs px-2 py-0.5 rounded-md border"
+                    style="background: var(--bgm-surface-soft); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+                    当前：${escapeHtml(plan.subjectState)}
+                  </span>
+                  ${plan.status === 'draft' ? `<span class="text-xs tabular-nums" style="color: var(--bgm-ink-muted);">⏱ ${plan.expiresIn} 后过期</span>` : ''}
+                </div>
+              </div>
+            </div>
+
+            <!-- Crystal Clear Change Box -->
+            <div class="rounded-xl p-2.5 border text-xs leading-relaxed"
+              style="background: var(--bgm-surface-tint); border-color: var(--bgm-coral-border); color: var(--bgm-ink);">
+              <div class="font-semibold mb-0.5">即将执行的变化：</div>
+              <div>${escapeHtml(plan.summary)}</div>
+            </div>
+
+            ${plan.timelineNote ? `
+              <div class="text-xs flex items-center gap-1.5" style="color: var(--bgm-ink-muted);">
+                <span>💬</span><span>${escapeHtml(plan.timelineNote)}</span>
+              </div>` : ''}
+
+            ${plan.detail ? `
+              <div class="text-xs px-2.5 py-2 rounded-lg border leading-snug"
+                style="background: ${badge.bg}; border-color: ${badge.border}; color: ${badge.ink};">
+                ${escapeHtml(plan.detail)}
+              </div>` : ''}
+
+            <!-- Action Footer based on Plan State Machine -->
+            ${plan.status === 'draft' ? `
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button onclick="declinePlan('${plan.planId}')"
+                  class="py-2 rounded-xl text-xs font-semibold border cursor-pointer transition active:scale-95"
+                  style="background: var(--bgm-surface); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+                  取消草稿
+                </button>
+                <button onclick="confirmPlan('${plan.planId}')"
+                  class="py-2 rounded-xl text-xs font-semibold text-white cursor-pointer transition active:scale-95 shadow-sm"
+                  style="background: var(--bgm-coral);">
+                  确认修改并读回
+                </button>
+              </div>` : ''}
+
+            ${plan.status === 'executing' ? `
+              <div class="py-2 rounded-xl text-xs font-semibold text-center border flex items-center justify-center gap-2"
+                style="background: var(--bgm-surface-soft); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+                <span class="w-2 h-2 rounded-full pulse-dot" style="background: var(--bgm-coral);"></span>
+                <span>单次提交锁已生效 · 正在写入并读回核对…</span>
+              </div>` : ''}
+
+            ${plan.status === 'unknown' ? `
+              <div class="space-y-2 pt-1">
+                <div class="text-xs leading-snug font-medium" style="color: var(--bgm-warn-ink);">
+                  ⛔ 写入结果未确定，已锁止自动重发以防重复提交。
+                </div>
+                <button onclick="reconcileUnknownPlan('${plan.planId}')"
+                  class="w-full py-2 rounded-xl text-xs font-semibold text-white cursor-pointer transition active:scale-95"
+                  style="background: #C97A16;">
+                  🔍 只读核对 Bangumi 真实状态 (GET)
+                </button>
+              </div>` : ''}
+
+            ${(plan.status === 'verified' || plan.status === 'cancelled') ? `
+              <div class="flex items-center justify-between pt-0.5 text-xs" style="color: var(--bgm-ink-muted);">
+                <span>单次消费计划已结束</span>
+                <button onclick="resetDemoPlan('${plan.planId}')" class="underline cursor-pointer" style="color: var(--bgm-coral-deep);">重置此演示卡</button>
+              </div>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    // -------------------------------------------------------------------------
+    // Screen 2: Watching & Episode Grid (S5-02)
+    // -------------------------------------------------------------------------
+    function renderWatchingScreen() {
+      const filters = [
+        { id: 'doing', label: '在看' },
+        { id: 'wish', label: '想看' },
+        { id: 'collect', label: '看过' },
+        { id: 'on_hold', label: '搁置' },
+        { id: 'dropped', label: '抛弃' },
+      ];
+      const filtered = state.subjects.filter(s => s.collectionType === state.watchingFilter);
+
+      let html = `
+        <!-- Header with Bound Account Pill -->
+        <div class="shrink-0 px-4 py-3 border-b space-y-2.5"
+          style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold leading-tight">我的追番与进度</h2>
+              <p class="text-xs mt-0.5" style="color: var(--bgm-ink-muted);">
+                ${state.offlineMode ? '本地缓存快照 · 14 分钟前同步' : '已与 Bangumi 官网同步 · 刚刚'}
+              </p>
+            </div>
+            ${state.hasBangumiToken && state.bangumiStatus === 'ok' ? `
+              <div class="px-2.5 py-1 rounded-full border flex items-center gap-1.5 text-xs"
+                style="background: var(--bgm-surface-soft); border-color: var(--bgm-border);">
+                <span class="w-4 h-4 rounded-full text-[10px] text-white flex items-center justify-center font-bold" style="background: var(--bgm-coral);">橘</span>
+                <span class="font-medium">${escapeHtml(state.userNickname)}</span>
+              </div>` : `
+              <button onclick="switchTab('settings')" class="px-2.5 py-1 rounded-full text-xs font-semibold border cursor-pointer"
+                style="background: var(--bgm-err-bg); color: var(--bgm-err-ink); border-color: var(--bgm-err-border);">
+                ${state.bangumiStatus === 'expired' ? '令牌过期 · 去更新' : '未绑定 · 去设置'}
+              </button>`}
+          </div>
+
+          <!-- Filter Chips -->
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            ${filters.map(f => {
+              const count = state.subjects.filter(s => s.collectionType === f.id).length;
+              const active = state.watchingFilter === f.id;
+              return `
+                <button onclick="setWatchingFilter('${f.id}')"
+                  class="shrink-0 px-3 py-1 rounded-full text-xs font-medium border cursor-pointer transition"
+                  style="background: ${active ? 'var(--bgm-coral)' : 'var(--bgm-surface-soft)'};
+                         color: ${active ? '#FFFFFF' : 'var(--bgm-ink-sub)'};
+                         border-color: ${active ? 'var(--bgm-coral)' : 'var(--bgm-border)'};">
+                  ${f.label}${count > 0 ? ` (${count})` : ''}
+                </button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- Subject Cards List -->
+        <div class="flex-1 min-h-0 overflow-y-auto phone-scroll px-3.5 py-3 space-y-2.5">
+      `;
+
+      if (!state.hasBangumiToken || state.bangumiStatus === 'expired') {
+        html += `
+          <div class="rounded-2xl border p-4 text-center space-y-2.5 mt-4"
+            style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+            <div class="text-2xl">🔐</div>
+            <div class="text-sm font-semibold">${state.bangumiStatus === 'expired' ? 'Bangumi 个人令牌已失效 (401)' : '绑定个人令牌后可查看本人追番'}</div>
+            <p class="text-xs leading-relaxed" style="color: var(--bgm-ink-sub);">
+              ${state.bangumiStatus === 'expired'
+                ? '你的本地令牌已过期或被撤销，本地已保存草稿不会丢失。请替换新令牌后继续同步。'
+                : '不绑定令牌时，你依然可以在「发现」页免 Key 公开搜索作品与查看每日放送。'}
+            </p>
+            <div class="flex justify-center gap-2 pt-1">
+              <button onclick="switchTab('discover')" class="px-3 py-1.5 rounded-xl text-xs border cursor-pointer"
+                style="border-color: var(--bgm-border); color: var(--bgm-ink-sub);">先去公开发现</button>
+              <button onclick="switchTab('settings')" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer"
+                style="background: var(--bgm-coral);">去设置令牌</button>
+            </div>
+          </div>`;
+      } else if (filtered.length === 0) {
+        html += `
+          <div class="rounded-2xl border p-6 text-center space-y-1.5 mt-4"
+            style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+            <div class="text-xl">📭</div>
+            <div class="text-sm font-medium">该分类下暂无记录</div>
+            <p class="text-xs" style="color: var(--bgm-ink-muted);">可前往「发现」页搜索添加你想看的作品</p>
+          </div>`;
+      } else {
+        filtered.forEach(s => {
+          const watched = watchedCount(s);
+          const pct = Math.round((watched / s.totalEps) * 100);
+          const nextEp = s.episodes.find(e => e.status !== 2);
+          html += `
+            <div class="rounded-2xl border p-3 transition"
+              style="background: var(--bgm-surface); border-color: var(--bgm-border); box-shadow: var(--bgm-shadow);">
+              <div class="flex gap-3 cursor-pointer" onclick="openEpisodeGridSheet(${s.id})">
+                ${coverArtwork(s, 'md')}
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <h3 class="text-sm font-semibold leading-snug truncate">${escapeHtml(s.name_cn)}</h3>
+                      <p class="text-xs truncate" style="color: var(--bgm-ink-muted);">${escapeHtml(s.name)}</p>
+                    </div>
+                    ${s.myRate > 0 ? `
+                      <span class="shrink-0 text-xs px-1.5 py-0.5 rounded-md font-semibold tabular-nums"
+                        style="background: var(--bgm-coral-soft); color: var(--bgm-coral-deep);">
+                        ★ ${s.myRate}
+                      </span>` : ''}
+                  </div>
+
+                  <!-- Progress Bar -->
+                  <div class="mt-2.5 space-y-1">
+                    <div class="flex items-center justify-between text-xs tabular-nums">
+                      <span style="color: var(--bgm-ink-sub);">已看 <strong>${watched}</strong> / ${s.totalEps} 集</span>
+                      <span style="color: var(--bgm-ink-muted);">${pct}%</span>
+                    </div>
+                    <div class="h-1.5 rounded-full overflow-hidden" style="background: var(--bgm-surface-soft);">
+                      <div class="h-full rounded-full transition-all duration-300" style="width: ${pct}%; background: var(--bgm-coral);"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Quick Row Footer -->
+              <div class="flex items-center justify-between gap-2 mt-2.5 pt-2 border-t text-xs"
+                style="border-color: var(--bgm-border);">
+                <button onclick="openEpisodeGridSheet(${s.id})"
+                  class="px-2.5 py-1 rounded-lg font-medium cursor-pointer"
+                  style="background: var(--bgm-surface-soft); color: var(--bgm-ink-sub);">
+                  展开章节格子 (${s.totalEps})
+                </button>
+                ${nextEp ? `
+                  <button onclick="quickWatchNext(${s.id}, ${nextEp.id})"
+                    class="px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition active:scale-95"
+                    style="background: var(--bgm-coral-soft); color: var(--bgm-coral-deep);">
+                    +1 看第 ${nextEp.ep} 集
+                  </button>` : `
+                  <span class="text-xs font-medium" style="color: var(--bgm-ok-ink);">✓ 本季已全部看完</span>`}
+              </div>
+            </div>`;
+        });
+      }
+
+      html += `</div>`;
+      return html;
+    }
+
+    function setWatchingFilter(filter) {
+      state.watchingFilter = filter;
+      renderAll();
+    }
+
+    function quickWatchNext(subjectId, episodeId) {
+      const subj = getSubject(subjectId);
+      const ep = subj?.episodes.find(e => e.id === episodeId);
+      if (!subj || !ep) return;
+      openQuickEpisodeConfirmSheet(subj, ep, 2);
+    }
+
+    // -------------------------------------------------------------------------
+    // Screen 3: Discover / Calendar & Search (S5-02 + S1-05 tags)
+    // -------------------------------------------------------------------------
+    function renderDiscoverScreen() {
+      const weekdays = [
+        { d: 1, label: '一' }, { d: 2, label: '二' }, { d: 3, label: '三' },
+        { d: 4, label: '四' }, { d: 5, label: '五' }, { d: 6, label: '六' }, { d: 7, label: '日' }
+      ];
+
+      const query = state.searchQuery.trim().toLowerCase();
+      const searchResults = query
+        ? state.subjects.filter(s =>
+            s.name_cn.toLowerCase().includes(query) ||
+            s.name.toLowerCase().includes(query) ||
+            s.meta_tags.some(t => t.toLowerCase().includes(query)) ||
+            s.tags.some(t => t.name.toLowerCase().includes(query))
+          )
+        : state.subjects;
+
+      const calendarResults = state.subjects.filter(s => s.airDay === state.selectedWeekday);
+
+      let html = `
+        <!-- Top Search Header -->
+        <div class="shrink-0 px-4 py-3 border-b space-y-2.5"
+          style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-base font-bold">发现番剧与放送</h2>
+            <span class="text-xs px-2 py-0.5 rounded-full border"
+              style="background: var(--bgm-ok-bg); color: var(--bgm-ok-ink); border-color: var(--bgm-ok-border);">
+              免 Key 公开查询
+            </span>
+          </div>
+
+          <!-- Search Box -->
+          <div class="flex items-center gap-2 px-3 py-2 rounded-xl border"
+            style="background: var(--bgm-surface-soft); border-color: var(--bgm-border);">
+            <span class="text-xs">🔍</span>
+            <input id="discover-search-input" type="text"
+              value="${escapeHtml(state.searchQuery)}"
+              oninput="handleDiscoverSearch(this.value)"
+              placeholder="搜作品、标签（如：星际牛仔、校园、科幻）"
+              class="flex-1 min-w-0 bg-transparent text-xs outline-none"
+              style="color: var(--bgm-ink);" />
+            ${state.searchQuery ? `
+              <button onclick="handleDiscoverSearch('')" class="text-xs px-1.5 cursor-pointer" style="color: var(--bgm-ink-muted);">✕</button>` : ''}
+          </div>
+
+          <!-- Sub-mode Pills -->
+          <div class="flex items-center gap-2">
+            <button onclick="setDiscoverSubTab('calendar')"
+              class="flex-1 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition"
+              style="background: ${state.discoverSubTab === 'calendar' ? 'var(--bgm-coral-soft)' : 'transparent'};
+                     color: ${state.discoverSubTab === 'calendar' ? 'var(--bgm-coral-deep)' : 'var(--bgm-ink-sub)'};
+                     border-color: ${state.discoverSubTab === 'calendar' ? 'var(--bgm-coral-border)' : 'var(--bgm-border)'};">
+              📅 每日放送
+            </button>
+            <button onclick="setDiscoverSubTab('search')"
+              class="flex-1 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition"
+              style="background: ${state.discoverSubTab === 'search' ? 'var(--bgm-coral-soft)' : 'transparent'};
+                     color: ${state.discoverSubTab === 'search' ? 'var(--bgm-coral-deep)' : 'var(--bgm-ink-sub)'};
+                     border-color: ${state.discoverSubTab === 'search' ? 'var(--bgm-coral-border)' : 'var(--bgm-border)'};">
+              🏷️ 搜索与标签浏览
+            </button>
+          </div>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto phone-scroll px-3.5 py-3 space-y-3">
+      `;
+
+      if (state.discoverSubTab === 'calendar') {
+        html += `
+          <!-- Weekday Selector -->
+          <div class="grid grid-cols-7 gap-1 p-1 rounded-2xl border"
+            style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+            ${weekdays.map(w => {
+              const active = state.selectedWeekday === w.d;
+              return `
+                <button onclick="selectWeekday(${w.d})"
+                  class="py-1.5 rounded-xl text-xs font-semibold flex flex-col items-center gap-0.5 cursor-pointer transition"
+                  style="background: ${active ? 'var(--bgm-coral)' : 'transparent'};
+                         color: ${active ? '#FFFFFF' : 'var(--bgm-ink-sub)'};">
+                  <span>周${w.label}</span>
+                  ${w.d === 6 ? `<span class="w-1 h-1 rounded-full ${active ? 'bg-white' : 'bg-[#E86F7D]'}"></span>` : `<span class="w-1 h-1"></span>`}
+                </button>`;
+            }).join('')}
+          </div>
+
+          <div class="text-xs px-3 py-2 rounded-xl border flex items-center gap-2"
+            style="background: var(--bgm-surface-soft); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+            <span>💡</span><span>放送表保持单次请求；点开作品详情可查看完整标签（S1-05）。</span>
+          </div>
+        `;
+
+        if (calendarResults.length === 0) {
+          html += `
+            <div class="rounded-2xl border p-6 text-center space-y-1.5"
+              style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+              <div class="text-xl">☕</div>
+              <div class="text-sm font-medium">周${weekdays.find(w => w.d === state.selectedWeekday)?.label} 暂无示例放送</div>
+              <p class="text-xs" style="color: var(--bgm-ink-muted);">试试点「周四」「周五」或「周六（今天）」</p>
+            </div>`;
+        } else {
+          calendarResults.forEach(s => { html += renderDiscoverSubjectCard(s, false); });
+        }
+      } else {
+        // Hot tag chips
+        html += `
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            ${['星际牛仔', '校园', '科幻', '奇幻', '运动'].map(tag => `
+              <button onclick="handleDiscoverSearch('${tag}')"
+                class="shrink-0 px-2.5 py-1 rounded-full text-xs border cursor-pointer"
+                style="background: var(--bgm-surface); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+                # ${tag}
+              </button>`).join('')}
+          </div>
+        `;
+
+        if (searchResults.length === 0) {
+          html += `
+            <div class="rounded-2xl border p-6 text-center space-y-1.5"
+              style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+              <div class="text-xl">🔎</div>
+              <div class="text-sm font-medium">没有匹配的作品</div>
+              <button onclick="handleDiscoverSearch('')" class="text-xs underline cursor-pointer" style="color: var(--bgm-coral-deep);">显示全部示例作品</button>
+            </div>`;
+        } else {
+          searchResults.forEach(s => { html += renderDiscoverSubjectCard(s, true); });
+        }
+      }
+
+      html += `</div>`;
+      return html;
+    }
+
+    function renderDiscoverSubjectCard(s, showTags) {
+      return `
+        <div onclick="openSubjectDetailSheet(${s.id})"
+          class="rounded-2xl border p-3 flex gap-3 cursor-pointer transition active:scale-[0.99]"
+          style="background: var(--bgm-surface); border-color: var(--bgm-border); box-shadow: var(--bgm-shadow);">
+          ${coverArtwork(s, 'md')}
+          <div class="flex-1 min-w-0">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h3 class="text-sm font-semibold leading-snug truncate">${escapeHtml(s.name_cn)}</h3>
+                <p class="text-xs truncate" style="color: var(--bgm-ink-muted);">${escapeHtml(s.name)}</p>
+              </div>
+              <div class="shrink-0 text-right">
+                <span class="text-xs px-1.5 py-0.5 rounded-md font-bold tabular-nums"
+                  style="background: var(--bgm-coral-soft); color: var(--bgm-coral-deep);">
+                  ${s.score} 分
+                </span>
+              </div>
+            </div>
+            <div class="text-xs mt-1" style="color: var(--bgm-ink-muted);">
+              #${s.id} · 排名 #${s.rank} · ${s.airDate} 首播
+            </div>
+            ${showTags ? `
+              <div class="flex flex-wrap gap-1 mt-2">
+                ${s.meta_tags.slice(0, 3).map(t => `
+                  <span class="text-[11px] px-1.5 py-0.5 rounded-md font-medium"
+                    style="background: var(--bgm-coral-soft); color: var(--bgm-coral-deep);">
+                    ${escapeHtml(t)}
+                  </span>`).join('')}
+                ${s.tags.slice(0, 2).map(t => `
+                  <span class="text-[11px] px-1.5 py-0.5 rounded-md border"
+                    style="background: var(--bgm-surface-soft); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+                    ${escapeHtml(t.name)} · ${t.count}
+                  </span>`).join('')}
+              </div>` : ''}
+          </div>
+        </div>`;
+    }
+
+    function handleDiscoverSearch(val) {
+      state.searchQuery = val;
+      if (val.trim()) state.discoverSubTab = 'search';
+      renderAll();
+      // Preserve input focus & caret when typing
+      const el = document.getElementById('discover-search-input');
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    }
+
+    function setDiscoverSubTab(tab) {
+      state.discoverSubTab = tab;
+      renderAll();
+    }
+
+    function selectWeekday(d) {
+      state.selectedWeekday = d;
+      renderAll();
+    }
+
+    // -------------------------------------------------------------------------
+    // Screen 4: Settings & Keystore Credentials (S5-01 / S5-04)
+    // -------------------------------------------------------------------------
+    function renderSettingsScreen() {
+      return `
+        <div class="shrink-0 px-4 py-3 border-b flex items-center justify-between"
+          style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+          <div>
+            <h2 class="text-base font-bold">设置与本地安全</h2>
+            <p class="text-xs mt-0.5" style="color: var(--bgm-ink-muted);">Android Keystore 加密保护 · 密钥仅存于本机</p>
+          </div>
+          <span class="text-xs px-2.5 py-1 rounded-full font-medium border"
+            style="background: var(--bgm-ok-bg); color: var(--bgm-ok-ink); border-color: var(--bgm-ok-border);">
+            🔒 硬件加密
+          </span>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto phone-scroll px-3.5 py-3 space-y-3">
+
+          <!-- Who Gets Which Credential Banner -->
+          <div class="rounded-2xl border p-3.5 space-y-2"
+            style="background: var(--bgm-surface); border-color: var(--bgm-border); box-shadow: var(--bgm-shadow);">
+            <div class="text-xs font-semibold flex items-center gap-1.5">
+              <span>🧭</span><span>两把本地钥匙分别发给谁（绝不经过作者服务器）</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="p-2 rounded-xl border" style="background: var(--bgm-surface-soft); border-color: var(--bgm-border);">
+                <div class="font-semibold">模型 API Key</div>
+                <div class="mt-0.5" style="color: var(--bgm-ink-sub);">仅直连 DeepSeek 官方接口 · 用于 AI 对话</div>
+              </div>
+              <div class="p-2 rounded-xl border" style="background: var(--bgm-surface-soft); border-color: var(--bgm-border);">
+                <div class="font-semibold">Bangumi 令牌</div>
+                <div class="mt-0.5" style="color: var(--bgm-ink-sub);">仅发往 api.bgm.tv · 用于读写个人追番</div>
+              </div>
+            </div>
+            <p class="text-xs" style="color: var(--bgm-ink-muted);">
+              已排除普通备份、导出与日志输出（设备本身被root/失陷除外）。
+            </p>
+          </div>
+
+          <!-- DeepSeek API Key Card -->
+          <div class="rounded-2xl border p-3.5 space-y-2.5"
+            style="background: var(--bgm-surface); border-color: var(--bgm-border); box-shadow: var(--bgm-shadow);">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-sm font-semibold">AI 模型密钥（DeepSeek 预设）</div>
+              <span class="text-xs px-2 py-0.5 rounded-full border font-medium"
+                style="background: ${state.deepSeekStatus === 'ok' && state.hasDeepSeekKey ? 'var(--bgm-ok-bg)' : 'var(--bgm-err-bg)'};
+                       color: ${state.deepSeekStatus === 'ok' && state.hasDeepSeekKey ? 'var(--bgm-ok-ink)' : 'var(--bgm-err-ink)'};
+                       border-color: ${state.deepSeekStatus === 'ok' && state.hasDeepSeekKey ? 'var(--bgm-ok-border)' : 'var(--bgm-err-border)'};">
+                ${!state.hasDeepSeekKey ? '未配置' : state.deepSeekStatus === 'ok' ? '已验证可用' : state.deepSeekStatus === 'invalid' ? 'Key 无效 (401)' : '网络超时'}
+              </span>
+            </div>
+            <div class="text-xs" style="color: var(--bgm-ink-sub);">
+              已自动选用经真机实测的 <strong>DeepSeek 官方 Anthropic 格式预设</strong>（deepseek-flash），无需手动填写 base_url。
+            </div>
+            <div class="px-3 py-2 rounded-xl border font-mono text-xs flex items-center justify-between"
+              style="background: var(--bgm-surface-soft); border-color: var(--bgm-border);">
+              <span>${state.hasDeepSeekKey ? state.deepSeekKeyMask : '尚未保存任何模型 Key（公开查询仍可用）'}</span>
+            </div>
+
+            ${state.deepSeekStatus === 'invalid' ? `
+              <div class="p-2.5 rounded-xl border text-xs space-y-1"
+                style="background: var(--bgm-err-bg); border-color: var(--bgm-err-border); color: var(--bgm-err-ink);">
+                <div class="font-semibold">错误行动提示：DeepSeek 拒绝了该密钥 (401)</div>
+                <div>请检查是否多复制了空格、密钥已被吊销或账户余额不足，点下方「替换 Key」重新录入。</div>
+              </div>` : ''}
+
+            ${state.deepSeekStatus === 'network_err' ? `
+              <div class="p-2.5 rounded-xl border text-xs space-y-1"
+                style="background: var(--bgm-warn-bg); border-color: var(--bgm-warn-border); color: var(--bgm-warn-ink);">
+                <div class="font-semibold">网络行动提示：无法连接 DeepSeek 接口</div>
+                <div>请检查手机 Wi-Fi/蜂窝网络或代理设置；本地 Keystore 密钥与草稿未受影响。</div>
+              </div>` : ''}
+
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="testDeepSeekConnection('ok')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer"
+                style="background: var(--bgm-surface-soft); border-color: var(--bgm-border);">检测连接</button>
+              <button onclick="replaceDeepSeekKey()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer"
+                style="background: var(--bgm-coral-soft); border-color: var(--bgm-coral-border); color: var(--bgm-coral-deep);">
+                ${state.hasDeepSeekKey ? '替换 Key' : '填入演示 Key'}
+              </button>
+              ${state.hasDeepSeekKey ? `
+                <button onclick="deleteDeepSeekKey()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer"
+                  style="border-color: var(--bgm-err-border); color: var(--bgm-err-ink);">删除</button>` : ''}
+              <button onclick="testDeepSeekConnection('invalid')" class="px-2 py-1.5 rounded-lg text-xs border cursor-pointer"
+                style="border-color: var(--bgm-border); color: var(--bgm-ink-muted);">模拟401</button>
+            </div>
+          </div>
+
+          <!-- Bangumi Access Token Card -->
+          <div class="rounded-2xl border p-3.5 space-y-2.5"
+            style="background: var(--bgm-surface); border-color: var(--bgm-border); box-shadow: var(--bgm-shadow);">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-sm font-semibold">Bangumi 个人令牌</div>
+              <span class="text-xs px-2 py-0.5 rounded-full border font-medium"
+                style="background: ${state.bangumiStatus === 'ok' && state.hasBangumiToken ? 'var(--bgm-ok-bg)' : 'var(--bgm-err-bg)'};
+                       color: ${state.bangumiStatus === 'ok' && state.hasBangumiToken ? 'var(--bgm-ok-ink)' : 'var(--bgm-err-ink)'};
+                       border-color: ${state.bangumiStatus === 'ok' && state.hasBangumiToken ? 'var(--bgm-ok-border)' : 'var(--bgm-err-border)'};">
+                ${!state.hasBangumiToken ? '未绑定' : state.bangumiStatus === 'ok' ? `@${state.userNickname}` : '已过期 (401)'}
+              </span>
+            </div>
+            <div class="px-3 py-2 rounded-xl border font-mono text-xs flex items-center justify-between"
+              style="background: var(--bgm-surface-soft); border-color: var(--bgm-border);">
+              <span>${state.hasBangumiToken ? `${state.bangumiTokenMask} · UID ${state.userUid}` : '尚未绑定（仅可公开查询）'}</span>
+            </div>
+
+            ${state.bangumiStatus === 'expired' ? `
+              <div class="p-2.5 rounded-xl border text-xs space-y-1"
+                style="background: var(--bgm-err-bg); border-color: var(--bgm-err-border); color: var(--bgm-err-ink);">
+                <div class="font-semibold">令牌过期行动提示：Bangumi 返回 401</div>
+                <div>请前往 next.bgm.tv/demo/access-token 生成新个人令牌并在此替换。已有只读缓存不会丢失。</div>
+              </div>` : ''}
+
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="verifyBangumiToken('ok')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer"
+                style="background: var(--bgm-surface-soft); border-color: var(--bgm-border);">核对 /v0/me</button>
+              <button onclick="replaceBangumiToken()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer"
+                style="background: var(--bgm-coral-soft); border-color: var(--bgm-coral-border); color: var(--bgm-coral-deep);">
+                ${state.hasBangumiToken ? '替换令牌' : '绑定演示令牌'}
+              </button>
+              ${state.hasBangumiToken ? `
+                <button onclick="deleteBangumiToken()" class="px-2.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer"
+                  style="border-color: var(--bgm-err-border); color: var(--bgm-err-ink);">删除</button>` : ''}
+              <button onclick="verifyBangumiToken('expired')" class="px-2 py-1.5 rounded-lg text-xs border cursor-pointer"
+                style="border-color: var(--bgm-border); color: var(--bgm-ink-muted);">模拟过期</button>
+            </div>
+          </div>
+
+          <!-- Trust Mode Switch Card (S4-06) -->
+          <div class="rounded-2xl border p-3.5 space-y-2.5"
+            style="background: var(--bgm-surface); border-color: ${state.trustMode ? 'var(--bgm-warn-border)' : 'var(--bgm-border)'}; box-shadow: var(--bgm-shadow);">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-sm font-semibold flex items-center gap-1.5">
+                  <span>⚡</span><span>信任模式（跳过逐项确认）</span>
+                </div>
+                <p class="text-xs mt-0.5 leading-snug" style="color: var(--bgm-ink-sub);">
+                  开启后在干净对话中跳过确认弹窗；不可由 AI 聊天开关，遇外部简介/评论仍自动降级拦截。
+                </p>
+              </div>
+              <button onclick="toggleTrustModeRequest()"
+                class="shrink-0 w-12 h-7 rounded-full p-1 transition-colors cursor-pointer flex items-center ${state.trustMode ? 'justify-end' : 'justify-start'}"
+                style="background: ${state.trustMode ? '#D97706' : 'var(--bgm-border)'};">
+                <span class="w-5 h-5 rounded-full bg-white shadow-sm"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Bottom Actions & Build Info (S5-04) -->
+          <div class="rounded-2xl border divide-y text-xs overflow-hidden"
+            style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+            <button onclick="openOperationLedger()" class="w-full px-3.5 py-3 flex items-center justify-between cursor-pointer text-left">
+              <span class="font-medium">📋 本地操作计划台账（SQLite）</span>
+              <span style="color: var(--bgm-ink-muted);">查看全部 →</span>
+            </button>
+            <button onclick="openOnboarding(1)" class="w-full px-3.5 py-3 flex items-center justify-between cursor-pointer text-left"
+              style="border-color: var(--bgm-border);">
+              <span class="font-medium">✨ 重新查看首次使用引导</span>
+              <span style="color: var(--bgm-ink-muted);">打开 →</span>
+            </button>
+            <div class="px-3.5 py-3 space-y-1" style="border-color: var(--bgm-border); color: var(--bgm-ink-muted);">
+              <div class="font-medium" style="color: var(--bgm-ink-sub);">关于本地运行环境（S5-04 候选包规格）</div>
+              <div>arm64-v8a · Kotlin Compose + Chaquopy Python 3.13 本地引擎 · 不含作者密钥或服务器依赖</div>
+            </div>
+          </div>
+
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // Bottom Sheets & Overlays (Onboarding, Episode Grid, Subject Detail, Ledger, Trust Confirm)
+    // =========================================================================
+    function showOverlay(html, overlayKind = null) {
+      state.activeOverlay = overlayKind;
+      const root = document.getElementById('overlay-root');
+      root.innerHTML = html;
+      root.classList.remove('hidden');
+    }
+
+    function closeOverlay() {
+      state.activeOverlay = null;
+      const root = document.getElementById('overlay-root');
+      root.classList.add('hidden');
+      root.innerHTML = '';
+    }
+
+    function cancelChatThinking() {
+      if (state.chatTimerId) {
+        clearTimeout(state.chatTimerId);
+        state.chatTimerId = null;
+      }
+      state.activeChatThinking = false;
+      state.chatItems.push({
+        kind: 'system_note',
+        text: '⏹️ 已请求取消：未发生远程写入，可继续提问或重发'
+      });
+      renderAll();
+    }
+
+    function setOnboardTest(status) {
+      state.onboardTestState = status;
+      openOnboarding(2);
+    }
+
+    // 1. S5-01 Onboarding Wizard
+    function openOnboarding(step = 1) {
+      let body = '';
+      if (step === 1) {
+        body = `
+          <div class="flex-1 flex flex-col justify-between p-6 text-center">
+            <div class="mt-6 space-y-4">
+              <div class="w-20 h-20 mx-auto rounded-3xl flex items-center justify-center text-4xl shadow-md text-white"
+                style="background: linear-gradient(135deg, #F38F9A, #DE5B6D);">🌸</div>
+              <div>
+                <h2 class="text-xl font-bold">欢迎使用 Bangumi Agent</h2>
+                <p class="text-xs mt-1.5 leading-relaxed" style="color: var(--bgm-ink-sub);">
+                  直接运行在你手机本地的番组计划 AI 助手。<br/>不依赖作者服务器，所有密码都锁在手机硬件密钥库里。
+                </p>
+              </div>
+              <div class="text-left space-y-2.5 pt-2">
+                <div class="p-3 rounded-2xl border flex items-start gap-2.5" style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+                  <span>🔎</span>
+                  <div class="text-xs"><strong class="block">不填 Key 也能逛</strong><span style="color: var(--bgm-ink-sub);">公开搜番剧、看标签、查每日放送完全免费零门槛。</span></div>
+                </div>
+                <div class="p-3 rounded-2xl border flex items-start gap-2.5" style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+                  <span>🛡️</span>
+                  <div class="text-xs"><strong class="block">改进度先看预览再动手</strong><span style="color: var(--bgm-ink-sub);">每一步修改都会先写明中文作品与集数，由你确认才提交。</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="space-y-2.5 pb-4">
+              <button onclick="openOnboarding(2)"
+                class="w-full py-3 rounded-2xl text-sm font-semibold text-white shadow-sm cursor-pointer"
+                style="background: var(--bgm-coral);">
+                开始配置本地密钥
+              </button>
+              <button onclick="skipOnboardingPublicOnly()"
+                class="w-full py-2.5 rounded-2xl text-xs font-medium border cursor-pointer"
+                style="background: var(--bgm-surface); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+                跳过配置，先免 Key 公开查询 →
+              </button>
+            </div>
+          </div>`;
+      } else if (step === 2) {
+        body = `
+          <div class="flex-1 flex flex-col justify-between p-5">
+            <div class="space-y-4 mt-2">
+              <div class="flex items-center justify-between text-xs" style="color: var(--bgm-ink-muted);">
+                <button onclick="openOnboarding(1)" class="cursor-pointer">← 上一步</button>
+                <span>步骤 2 / 3</span>
+              </div>
+              <div>
+                <h2 class="text-lg font-bold">配置 AI 模型密钥</h2>
+                <p class="text-xs mt-1 leading-relaxed" style="color: var(--bgm-ink-sub);">
+                  使用 AI 对话需要你自己的 DeepSeek Key。你的密钥只直接发给 DeepSeek 官方，存在 Android Keystore 中。
+                </p>
+              </div>
+              <div class="p-3.5 rounded-2xl border space-y-2.5" style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold">提供商预设</span>
+                  <span class="text-xs px-2 py-0.5 rounded-full" style="background: var(--bgm-ok-bg); color: var(--bgm-ok-ink);">已选：DeepSeek 官方</span>
+                </div>
+                <p class="text-xs" style="color: var(--bgm-ink-muted);">已内置正确接口地址与 deepseek-flash 参数，不用自己研究 base_url。</p>
+                <input type="password" value="sk-demo-deepseek-key" readonly
+                  class="w-full px-3 py-2 rounded-xl border text-xs font-mono"
+                  style="background: var(--bgm-surface-soft); border-color: var(--bgm-border);" />
+                <div class="flex flex-wrap gap-1.5">
+                  <button onclick="setOnboardTest('ok')" class="px-2 py-1 rounded-lg text-xs border cursor-pointer" style="background: var(--bgm-surface-soft); border-color: var(--bgm-border);">检测连接</button>
+                  <button onclick="setOnboardTest('invalid')" class="px-2 py-1 rounded-lg text-xs border cursor-pointer" style="border-color: var(--bgm-border); color: var(--bgm-ink-muted);">模拟错误 Key</button>
+                  <button onclick="setOnboardTest('network')" class="px-2 py-1 rounded-lg text-xs border cursor-pointer" style="border-color: var(--bgm-border); color: var(--bgm-ink-muted);">模拟断网</button>
+                </div>
+                ${state.onboardTestState === 'ok' ? `
+                  <div class="text-xs px-2.5 py-2 rounded-lg border"
+                    style="background: var(--bgm-ok-bg); border-color: var(--bgm-ok-border); color: var(--bgm-ok-ink);">
+                    ✓ 连接检测通过（延迟 410ms · 已加密写入 Keystore）
+                  </div>` : state.onboardTestState === 'invalid' ? `
+                  <div class="text-xs px-2.5 py-2 rounded-lg border"
+                    style="background: var(--bgm-err-bg); border-color: var(--bgm-err-border); color: var(--bgm-err-ink);">
+                    ✕ 密钥无效 (401)：请核对是否复制完整或余额充足，暂不保存该密钥。
+                  </div>` : `
+                  <div class="text-xs px-2.5 py-2 rounded-lg border"
+                    style="background: var(--bgm-warn-bg); border-color: var(--bgm-warn-border); color: var(--bgm-warn-ink);">
+                    ⚠ 网络超时：无法连接 DeepSeek，请检查网络后重试，或先跳过配置用公开查询。
+                  </div>`}
+              </div>
+            </div>
+            <div class="space-y-2 pb-4">
+              <button onclick="openOnboarding(3)"
+                class="w-full py-3 rounded-2xl text-sm font-semibold text-white cursor-pointer"
+                style="background: var(--bgm-coral);">
+                保存并下一步
+              </button>
+              <button onclick="skipOnboardingPublicOnly()" class="w-full py-2 text-xs cursor-pointer" style="color: var(--bgm-ink-muted);">
+                暂时不配，先免 Key 试用公开搜索
+              </button>
+            </div>
+          </div>`;
+      } else {
+        body = `
+          <div class="flex-1 flex flex-col justify-between p-5">
+            <div class="space-y-3.5 mt-2">
+              <div class="flex items-center justify-between text-xs" style="color: var(--bgm-ink-muted);">
+                <button onclick="openOnboarding(2)" class="cursor-pointer">← 上一步</button>
+                <span>步骤 3 / 3</span>
+              </div>
+              <div>
+                <h2 class="text-lg font-bold">Bangumi 个人令牌与确认偏好</h2>
+                <p class="text-xs mt-1 leading-relaxed" style="color: var(--bgm-ink-sub);">
+                  绑定后即可查看自己的在看番剧并修改进度。令牌仅直连 api.bgm.tv。
+                </p>
+              </div>
+              <div class="p-3 rounded-2xl border space-y-2" style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold">个人令牌</span>
+                  <span style="color: var(--bgm-ok-ink);">✓ 已核对 @${escapeHtml(state.userNickname)}</span>
+                </div>
+                <input type="password" value="bgm-demo-token" readonly
+                  class="w-full px-3 py-2 rounded-xl border text-xs font-mono"
+                  style="background: var(--bgm-surface-soft); border-color: var(--bgm-border);" />
+              </div>
+              <div class="space-y-2">
+                <div class="text-xs font-semibold">选择修改官网数据时的确认方式：</div>
+                <div class="p-3 rounded-2xl border-2 text-xs space-y-0.5"
+                  style="background: var(--bgm-coral-soft); border-color: var(--bgm-coral);">
+                  <div class="font-semibold flex items-center justify-between">
+                    <span>🛡️ 逐项预览确认（默认推荐）</span>
+                    <span>已选</span>
+                  </div>
+                  <div style="color: var(--bgm-ink-sub);">每次改进度或收藏都会先给你看清晰中文卡片，点确认才写。</div>
+                </div>
+                <div class="p-3 rounded-2xl border text-xs space-y-0.5 opacity-80"
+                  style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+                  <div class="font-semibold">⚡ 信任模式（可随时在设置开关）</div>
+                  <div style="color: var(--bgm-ink-sub);">聊天里一句话直接执行；遇外部网页内容仍会拦截防注入。</div>
+                </div>
+              </div>
+            </div>
+            <div class="pb-4">
+              <button onclick="finishOnboarding()"
+                class="w-full py-3 rounded-2xl text-sm font-semibold text-white cursor-pointer"
+                style="background: var(--bgm-coral);">
+                进入 Bangumi Agent
+              </button>
+            </div>
+          </div>`;
+      }
+
+      showOverlay(`
+        <div class="flex-1 flex flex-col sheet-enter" style="background: var(--bgm-bg); color: var(--bgm-ink);">
+          <div class="pt-9 px-5 flex justify-end">
+            <button onclick="closeOverlay()" class="text-xs px-2.5 py-1 rounded-full border cursor-pointer"
+              style="background: var(--bgm-surface); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+              关闭预览
+            </button>
+          </div>
+          ${body}
+        </div>
+      `);
+    }
+
+    function skipOnboardingPublicOnly() {
+      closeOverlay();
+      state.activeTab = 'discover';
+      state.discoverSubTab = 'calendar';
+      renderAll();
+    }
+
+    function finishOnboarding() {
+      state.hasDeepSeekKey = true;
+      state.deepSeekStatus = 'ok';
+      state.hasBangumiToken = true;
+      state.bangumiStatus = 'ok';
+      closeOverlay();
+      state.activeTab = 'chat';
+      renderAll();
+    }
+
+    // 2. Episode Grid Sheet (S5-02)
+    function openEpisodeGridSheet(subjectId, selectedEpId = null) {
+      const subj = getSubject(subjectId);
+      if (!subj) return;
+      const selEp = selectedEpId ? subj.episodes.find(e => e.id === selectedEpId) : subj.episodes.find(e => e.status !== 2) || subj.episodes[0];
+
+      showOverlay(`
+        <div class="flex-1 flex flex-col justify-end bg-black/45" onclick="if(event.target===this) closeOverlay()">
+          <div class="rounded-t-3xl max-h-[84%] flex flex-col sheet-enter border-t"
+            style="background: var(--bgm-bg); color: var(--bgm-ink); border-color: var(--bgm-border);">
+
+            <!-- Drag Handle & Header -->
+            <div class="pt-2.5 px-4 pb-3 border-b" style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+              <div class="w-9 h-1 rounded-full mx-auto mb-2.5 opacity-30" style="background: var(--bgm-ink);"></div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <h3 class="text-sm font-bold truncate">${escapeHtml(subj.name_cn)}</h3>
+                  <p class="text-xs truncate" style="color: var(--bgm-ink-muted);">
+                    ${collectionLabel(subj.collectionType)} · 已看 ${watchedCount(subj)}/${subj.totalEps} 集
+                  </p>
+                </div>
+                <button onclick="closeOverlay()" class="text-xs px-2.5 py-1 rounded-full cursor-pointer"
+                  style="background: var(--bgm-surface-soft); color: var(--bgm-ink-sub);">关闭</button>
+              </div>
+              <div class="flex items-center gap-3 mt-2.5 text-xs" style="color: var(--bgm-ink-sub);">
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background: var(--bgm-coral);"></span>看过</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block border" style="background: var(--bgm-coral-soft); border-color: var(--bgm-coral);"></span>想看</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block border" style="background: var(--bgm-surface); border-color: var(--bgm-border);"></span>未看</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm inline-block opacity-45" style="background: var(--bgm-surface-soft);"></span>未播</span>
+              </div>
+            </div>
+
+            <!-- Grid -->
+            <div class="flex-1 overflow-y-auto phone-scroll p-4 space-y-4">
+              <div class="grid grid-cols-6 gap-2">
+                ${subj.episodes.map(ep => {
+                  const isSel = selEp && selEp.id === ep.id;
+                  let bg = 'var(--bgm-surface)', fg = 'var(--bgm-ink)', bd = 'var(--bgm-border)';
+                  if (ep.status === 2) { bg = 'var(--bgm-coral)'; fg = '#FFFFFF'; bd = 'var(--bgm-coral)'; }
+                  else if (ep.status === 1) { bg = 'var(--bgm-coral-soft)'; fg = 'var(--bgm-coral-deep)'; bd = 'var(--bgm-coral-border)'; }
+                  else if (!ep.aired) { bg = 'var(--bgm-surface-soft)'; fg = 'var(--bgm-ink-muted)'; bd = 'var(--bgm-border)'; }
+                  return `
+                    <button onclick="openEpisodeGridSheet(${subj.id}, ${ep.id})"
+                      class="h-10 rounded-xl border text-xs font-semibold tabular-nums cursor-pointer transition ${isSel ? 'ring-2 ring-offset-1 ring-[#E86F7D]' : ''} ${!ep.aired && ep.status === 0 ? 'opacity-60 border-dashed' : ''}"
+                      style="background: ${bg}; color: ${fg}; border-color: ${bd};">
+                      ${ep.ep}
+                    </button>`;
+                }).join('')}
+              </div>
+
+              <!-- Selected Episode Inspector -->
+              ${selEp ? `
+                <div class="rounded-2xl border p-3.5 space-y-2.5"
+                  style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="text-xs font-semibold">第 ${selEp.ep} 集 · ${escapeHtml(selEp.name_cn)}</div>
+                      <div class="text-xs mt-0.5" style="color: var(--bgm-ink-muted);">
+                        原名：${escapeHtml(selEp.name)} · 时长 ${selEp.duration} · 当前：${epStatusLabel(selEp.status)}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-3 gap-1.5 text-xs">
+                    <button onclick="openQuickEpisodeConfirmSheet(getSubject(${subj.id}), getSubject(${subj.id}).episodes.find(e=>e.id===${selEp.id}), 2)"
+                      class="py-2 rounded-xl font-semibold text-white cursor-pointer"
+                      style="background: var(--bgm-coral);">标为看过</button>
+                    <button onclick="openQuickEpisodeConfirmSheet(getSubject(${subj.id}), getSubject(${subj.id}).episodes.find(e=>e.id===${selEp.id}), 1)"
+                      class="py-2 rounded-xl font-medium border cursor-pointer"
+                      style="background: var(--bgm-coral-soft); border-color: var(--bgm-coral-border); color: var(--bgm-coral-deep);">标为想看</button>
+                    <button onclick="openQuickEpisodeConfirmSheet(getSubject(${subj.id}), getSubject(${subj.id}).episodes.find(e=>e.id===${selEp.id}), 0)"
+                      class="py-2 rounded-xl font-medium border cursor-pointer"
+                      style="background: var(--bgm-surface-soft); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">撤销未看</button>
+                  </div>
+                  <p class="text-xs" style="color: var(--bgm-ink-muted);">
+                    点击操作将生成本地安全预览，与 AI 对话共用同一套确认状态机。
+                  </p>
+                </div>` : ''}
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function openQuickEpisodeConfirmSheet(subj, ep, targetState) {
+      const targetText = epStatusLabel(targetState);
+      if (ep.status === targetState) {
+        alert(`第 ${ep.ep} 集已经是「${targetText}」状态，无需创建修改计划。`);
+        return;
+      }
+
+      if (state.trustMode) {
+        if (state.offlineMode) {
+          alert('当前离线，无法写入网站。');
+          return;
+        }
+        ep.status = targetState;
+        closeOverlay();
+        renderAll();
+        return;
+      }
+
+      showOverlay(`
+        <div class="flex-1 flex items-center justify-center p-4 bg-black/50" onclick="if(event.target===this) closeOverlay()">
+          <div class="w-full rounded-3xl border p-4 space-y-3 sheet-enter"
+            style="background: var(--bgm-surface); color: var(--bgm-ink); border-color: var(--bgm-border);">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-bold">确认修改 Bangumi 进度？</span>
+              <span class="text-xs px-2 py-0.5 rounded-full" style="background: var(--bgm-coral-soft); color: var(--bgm-coral-deep);">S5-03 本地预览</span>
+            </div>
+            <div class="rounded-2xl p-3 border text-xs space-y-1.5"
+              style="background: var(--bgm-surface-tint); border-color: var(--bgm-coral-border);">
+              <div><strong>作品：</strong>${escapeHtml(subj.name_cn)}（#${subj.id}）</div>
+              <div><strong>章节：</strong>第 ${ep.ep} 集 ${escapeHtml(ep.name_cn)}（#${ep.id}）</div>
+              <div><strong>变化：</strong>${epStatusLabel(ep.status)} → <strong>${targetText}</strong></div>
+            </div>
+            <p class="text-xs" style="color: var(--bgm-ink-muted);">
+              ${targetState === 0 ? '改回未收藏不会生成时间线动态。' : '会在你的 Bangumi 时间线生成进度动态。'}
+            </p>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="closeOverlay()" class="py-2.5 rounded-xl text-xs font-semibold border cursor-pointer"
+                style="border-color: var(--bgm-border); color: var(--bgm-ink-sub);">取消</button>
+              <button onclick="applyQuickEp(${subj.id}, ${ep.id}, ${targetState})"
+                class="py-2.5 rounded-xl text-xs font-semibold text-white cursor-pointer"
+                style="background: var(--bgm-coral);">确认并写入</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function applyQuickEp(subjectId, episodeId, targetState) {
+      if (state.offlineMode) {
+        alert('当前离线，已阻止写入；草稿保留在本地记录中。');
+        closeOverlay();
+        return;
+      }
+      const subj = getSubject(subjectId);
+      const ep = subj?.episodes.find(e => e.id === episodeId);
+      if (ep) ep.status = targetState;
+      closeOverlay();
+      renderAll();
+    }
+
+    // 3. Subject Detail Sheet (S5-02 + S1-05)
+    function openSubjectDetailSheet(subjectId) {
+      const s = getSubject(subjectId);
+      if (!s) return;
+      showOverlay(`
+        <div class="flex-1 flex flex-col justify-end bg-black/45" onclick="if(event.target===this) closeOverlay()">
+          <div class="rounded-t-3xl max-h-[85%] flex flex-col sheet-enter border-t"
+            style="background: var(--bgm-bg); color: var(--bgm-ink); border-color: var(--bgm-border);">
+            <div class="pt-2.5 px-4 pb-3 border-b flex items-center justify-between"
+              style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+              <span class="text-xs font-semibold" style="color: var(--bgm-ink-muted);">条目详情 · #${s.id}</span>
+              <button onclick="closeOverlay()" class="text-xs px-2.5 py-1 rounded-full cursor-pointer"
+                style="background: var(--bgm-surface-soft); color: var(--bgm-ink-sub);">关闭</button>
+            </div>
+            <div class="flex-1 overflow-y-auto phone-scroll p-4 space-y-3.5">
+              <div class="flex gap-3">
+                ${coverArtwork(s, 'lg')}
+                <div class="min-w-0 flex-1 space-y-1">
+                  <h3 class="text-base font-bold leading-snug">${escapeHtml(s.name_cn)}</h3>
+                  <p class="text-xs" style="color: var(--bgm-ink-muted);">${escapeHtml(s.name)}</p>
+                  <div class="flex items-center gap-2 pt-1">
+                    <span class="text-xs px-2 py-0.5 rounded-lg font-bold" style="background: var(--bgm-coral-soft); color: var(--bgm-coral-deep);">★ ${s.score}</span>
+                    <span class="text-xs" style="color: var(--bgm-ink-sub);">全站排名 #${s.rank}</span>
+                  </div>
+                  <div class="text-xs" style="color: var(--bgm-ink-muted);">共 ${s.totalEps} 集 · ${s.airDate}</div>
+                </div>
+              </div>
+
+              <!-- Meta Tags & User Tags (S1-05) -->
+              <div class="rounded-2xl border p-3 space-y-2" style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+                <div class="text-xs font-semibold">维基标签 (meta_tags) 与热门用户标签</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${s.meta_tags.map(t => `
+                    <span class="text-xs px-2 py-0.5 rounded-md font-medium"
+                      style="background: var(--bgm-coral-soft); color: var(--bgm-coral-deep);">${escapeHtml(t)}</span>`).join('')}
+                  ${s.tags.map(t => `
+                    <span class="text-xs px-2 py-0.5 rounded-md border"
+                      style="background: var(--bgm-surface-soft); border-color: var(--bgm-border); color: var(--bgm-ink-sub);">
+                      ${escapeHtml(t.name)} (${t.count})
+                    </span>`).join('')}
+                </div>
+              </div>
+
+              <!-- Summary -->
+              <div class="rounded-2xl border p-3 space-y-1" style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+                <div class="text-xs font-semibold">作品简介（外部公开文本）</div>
+                <p class="text-xs leading-relaxed" style="color: var(--bgm-ink-sub);">${escapeHtml(s.summary)}</p>
+              </div>
+
+              <!-- Actions -->
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button onclick="openEpisodeGridSheet(${s.id})"
+                  class="py-2.5 rounded-xl text-xs font-semibold border cursor-pointer"
+                  style="background: var(--bgm-surface); border-color: var(--bgm-border); color: var(--bgm-ink);">
+                  查看章节列表 (${s.totalEps})
+                </button>
+                <button onclick="askAssistantAboutSubject(${s.id})"
+                  class="py-2.5 rounded-xl text-xs font-semibold text-white cursor-pointer"
+                  style="background: var(--bgm-coral);">
+                  在助手中聊这部
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function askAssistantAboutSubject(subjectId) {
+      const s = getSubject(subjectId);
+      closeOverlay();
+      state.activeTab = 'chat';
+      renderAll();
+      sendChatMessage(`帮我介绍一下《${s.name_cn}》的主要标签和看点`);
+    }
+
+    // 4. S5-03 Operation Ledger Sheet
+    function openOperationLedger() {
+      const list = Object.values(state.plans);
+      showOverlay(`
+        <div class="flex-1 flex flex-col justify-end bg-black/45" onclick="if(event.target===this) closeOverlay()">
+          <div class="rounded-t-3xl max-h-[84%] flex flex-col sheet-enter border-t"
+            style="background: var(--bgm-bg); color: var(--bgm-ink); border-color: var(--bgm-border);">
+            <div class="pt-2.5 px-4 pb-3 border-b flex items-center justify-between"
+              style="background: var(--bgm-surface); border-color: var(--bgm-border);">
+              <div>
+                <h3 class="text-sm font-bold">本地操作计划台账 (SQLite)</h3>
+                <p class="text-xs" style="color: var(--bgm-ink-muted);">所有修改草稿、审批结果与 unknown 核对入口</p>
+              </div>
+              <button onclick="closeOverlay()" class="text-xs px-2.5 py-1 rounded-full cursor-pointer"
+                style="background: var(--bgm-surface-soft); color: var(--bgm-ink-sub);">关闭</button>
+            </div>
+            <div class="flex-1 overflow-y-auto phone-scroll p-3.5 space-y-2.5">
+              ${list.map(p => {
+                const b = statusBadgeInfo(p.status);
+                return `
+                  <div class="rounded-2xl border p-3 space-y-1.5"
+                    style="background: var(--bgm-surface); border-color: ${b.border};">
+                    <div class="flex items-center justify-between gap-2 text-xs">
+                      <span class="font-mono" style="color: var(--bgm-ink-muted);">#${p.planId} · ${p.createdAt}</span>
+                      <span class="px-2 py-0.5 rounded-full font-semibold border"
+                        style="background: ${b.bg}; color: ${b.ink}; border-color: ${b.border};">${b.text}</span>
+                    </div>
+                    <div class="text-xs font-semibold">${escapeHtml(p.subjectName)}</div>
+                    <div class="text-xs" style="color: var(--bgm-ink-sub);">${escapeHtml(p.summary)}</div>
+                    ${p.status === 'unknown' ? `
+                      <button onclick="reconcileUnknownPlan('${p.planId}')"
+                        class="mt-1 w-full py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer"
+                        style="background: #C97A16;">
+                        🔍 立即只读核对真实状态
+                      </button>` : ''}
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `, 'ledger');
+    }
+
+    // 5. Trust Mode Confirmation Modal
+    function openTrustConfirmModal() {
+      showOverlay(`
+        <div class="flex-1 flex items-center justify-center p-4 bg-black/50" onclick="if(event.target===this) closeOverlay()">
+          <div class="w-full rounded-3xl border p-4 space-y-3 sheet-enter"
+            style="background: var(--bgm-surface); color: var(--bgm-ink); border-color: var(--bgm-warn-border);">
+            <div class="flex items-center gap-2 text-sm font-bold" style="color: var(--bgm-warn-ink);">
+              <span>⚡</span><span>开启信任模式？</span>
+            </div>
+            <div class="text-xs space-y-2 leading-relaxed" style="color: var(--bgm-ink-sub);">
+              <p><strong style="color: var(--bgm-ink);">省掉了什么：</strong>在干净对话中发出修改请求时，跳过二次确认卡片直接写入。</p>
+              <p><strong style="color: var(--bgm-ink);">依然保留什么：</strong>计划过期、状态冲突拦截、单次提交锁、写后读回核对与全部留痕；网站强制人机验证仍需你本人完成。</p>
+              <p><strong style="color: var(--bgm-shield-ink);">防提示注入保护：</strong>只要本轮读取了外部公开简介/评论/日志，系统仍会自动降级回逐项确认！</p>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button onclick="closeOverlay()" class="py-2.5 rounded-xl text-xs font-semibold border cursor-pointer"
+                style="border-color: var(--bgm-border); color: var(--bgm-ink-sub);">保持逐项确认</button>
+              <button onclick="confirmEnableTrustMode()" class="py-2.5 rounded-xl text-xs font-semibold text-white cursor-pointer"
+                style="background: #D97706;">确认开启</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    // =========================================================================
+    // Navigation, Controls & Companion Design Guide
+    // =========================================================================
+    function switchTab(tab) {
+      state.activeTab = tab;
+      renderAll();
+    }
+
+    function startFreshChat() {
+      state.chatItems = [
+        {
+          kind: 'system_note',
+          text: '已开启新对话 · 上一轮草稿仍保存在本地台账，不会自动丢失'
+        },
+        {
+          kind: 'assistant',
+          text: '你好！想查哪部番剧、看看今天有什么新番更新，还是让我帮你标记追番进度？'
+        }
+      ];
+      renderAll();
+    }
+
+    function togglePhoneTheme() {
+      state.phoneTheme = state.phoneTheme === 'light' ? 'dark' : 'light';
+      const screen = document.getElementById('phone-screen');
+      screen.classList.toggle('phone-theme-light', state.phoneTheme === 'light');
+      screen.classList.toggle('phone-theme-dark', state.phoneTheme === 'dark');
+      document.getElementById('theme-icon').textContent = state.phoneTheme === 'light' ? '☀️' : '🌙';
+      document.getElementById('theme-text').textContent = state.phoneTheme === 'light' ? '手机浅色主题' : '手机夜间主题';
+    }
+
+    function toggleOfflineMode() {
+      state.offlineMode = !state.offlineMode;
+      document.getElementById('offline-pill-dot').className = `w-2 h-2 rounded-full ${state.offlineMode ? 'bg-amber-500' : 'bg-emerald-500'}`;
+      document.getElementById('offline-pill-text').textContent = state.offlineMode ? '网络：模拟离线' : '网络：在线';
+      document.getElementById('status-net-badge').textContent = state.offlineMode ? '无网络' : '5G';
+      renderAll();
+    }
+
+    function renderBottomNav() {
+      const tabs = [
+        { id: 'chat', label: '助手', icon: '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>' },
+        { id: 'watching', label: '在看', icon: '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>' },
+        { id: 'discover', label: '发现', icon: '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15z"/></svg>' },
+        { id: 'settings', label: '设置', icon: '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15a3 3 0 100-6 3 3 0 000 6z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 010 4h-.09c-.658.003-1.25.396-1.51 1z"/></svg>' },
+      ];
+
+      document.getElementById('bottom-nav').innerHTML = tabs.map(t => {
+        const active = state.activeTab === t.id;
+        return `
+          <button onclick="switchTab('${t.id}')"
+            class="flex flex-col items-center justify-center gap-0.5 py-1 rounded-2xl cursor-pointer transition"
+            style="color: ${active ? 'var(--bgm-coral-deep)' : 'var(--bgm-ink-muted)'};">
+            <div class="px-4 py-1 rounded-full transition"
+              style="background: ${active ? 'var(--bgm-coral-soft)' : 'transparent'};">
+              ${t.icon}
+            </div>
+            <span class="text-xs font-${active ? 'semibold' : 'medium'}">${t.label}</span>
+          </button>`;
+      }).join('');
+    }
+
+    function renderDesignGuide() {
+      const guides = {
+        chat: {
+          title: '当前页面：AI 助手对话与安全确认（S5-02 / S5-03）',
+          points: [
+            ['程序记录与 AI 气泡严格隔离', '确认卡片顶部标明「程序本地预览」与独立编号，数据直接从 SQLite 状态读取，绝不轻信模型口头声称的“已修改”。'],
+            ['防误触与防双击保护', '点击「确认修改并读回」后立即锁止按钮进入 executing 态，防止连续点击触发两次提交。'],
+            ['信任模式醒目条与一键关闭', '当信任模式开启时，顶部常驻琥珀警示条，任何页面下均可一键切回默认确认；读取外部自由文本时自动弹出蓝色盾牌降级提示。'],
+            ['unknown 状态只读核对', '遇到断网或杀进程中断，卡片显示警示并禁止重发写请求，仅提供只读 GET 核对真实状态。']
+          ]
+        },
+        watching: {
+          title: '当前页面：我的追番与章节格子（S5-02）',
+          points: [
+            ['在看进度一目了然', '按「在看 / 想看 / 看过 / 搁置 / 抛弃」分类，展示双语作品名、个人评分胶囊与真实集数进度条。'],
+            ['交互式章节格子抽屉', '点击卡片展开 Bangumi 风格的格子矩阵（区分已看、想看、未看、未放送），避免只靠数字 ID 操作。'],
+            ['UI 与对话共用状态机', '无论是点「+1 看下一集」还是在格子里点状态，都会走相同的 S5-03 本地预览确认浮层。'],
+            ['离线缓存透明标注', '开启上方「模拟离线」可看到同步时间与缓存提示，决不把旧缓存伪装成最新官网数据。']
+          ]
+        },
+        discover: {
+          title: '当前页面：发现、搜索与每日放送（S5-02 / S1-05）',
+          points: [
+            ['免 Key 零门槛可用', '即使普通用户还没填 DeepSeek Key 和 Bangumi Token，也能直接浏览每日放送与搜索番剧。'],
+            ['标签可视化呈现', '结合 S1-05 能力，区分维基维护的 meta_tags（粉色胶囊）与带人数计数的用户 tags（描边标签）。'],
+            ['放送与详情分层请求', '每日放送维持单次轻量化请求，点击具体作品进入底部抽屉再展示完整简介与标签，并可一键转入助手继续提问。']
+          ]
+        },
+        settings: {
+          title: '当前页面：本地密钥与安全设置（S5-01 / S4-06 / S5-04）',
+          points: [
+            ['白话解释两把钥匙发给谁', '直接用卡片说明“Model Key 仅发 DeepSeek、Bangumi Token 仅发 api.bgm.tv”，不经过任何第三方服务器。'],
+            ['单一预设减少认知负担', '首次只内置经真机实测的 DeepSeek 官方预设，不让非技术用户面对 base_url 等技术名词。'],
+            ['可测试的错误行动提示', '点卡内「模拟401」「模拟过期」即可预览当密钥错误或网络异常时，界面会给出怎样的具体下一步操作指引。'],
+            ['受控的信任模式开关', '只能在本设置页通过二次弹窗开启，模型无法从对话内部偷偷打开。']
+          ]
+        }
+      };
+
+      const info = guides[state.activeTab];
+      document.getElementById('design-guide-panel').innerHTML = `
+        <h3 class="text-sm font-semibold text-[var(--foreground)] mb-2.5 flex items-center gap-2">
+          <span>📐</span><span>${info.title}</span>
+        </h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          ${info.points.map(([head, desc]) => `
+            <div class="p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+              <div class="text-xs font-semibold text-[var(--foreground)]">${head}</div>
+              <p class="text-xs text-[var(--muted-foreground)] mt-1 leading-relaxed">${desc}</p>
+            </div>`).join('')}
+        </div>
+      `;
+
+      // Highlight active scenario button
+      document.querySelectorAll('.scenario-btn').forEach(btn => {
+        const isCurrent = btn.id === `sc-${state.activeScenario}`;
+        btn.style.borderColor = isCurrent ? '#E86F7D' : '';
+      });
+    }
+
+    function renderAll() {
+      // Toggle persistent banners
+      const trustBanner = document.getElementById('trust-mode-banner');
+      trustBanner.classList.toggle('hidden', !state.trustMode);
+
+      const offBanner = document.getElementById('offline-banner');
+      offBanner.classList.toggle('hidden', !state.offlineMode);
+
+      // Render active screen
+      const body = document.getElementById('screen-body');
+      if (state.activeTab === 'chat') {
+        body.innerHTML = renderChatScreen();
+        const stream = document.getElementById('chat-stream');
+        if (stream) stream.scrollTop = stream.scrollHeight;
+      } else if (state.activeTab === 'watching') {
+        body.innerHTML = renderWatchingScreen();
+      } else if (state.activeTab === 'discover') {
+        body.innerHTML = renderDiscoverScreen();
+      } else {
+        body.innerHTML = renderSettingsScreen();
+      }
+
+      renderBottomNav();
+      renderDesignGuide();
+    }
+
+    // Boot directly into rich interactive Chat Confirm scenario
+    loadScenario('confirm_episode');
+  </script>
+</body>
+</html>
