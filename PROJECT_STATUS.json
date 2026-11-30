@@ -10,12 +10,12 @@
     "日志、小组等核心业务尚无实现卡，先由 S8-01 调查并产出覆盖矩阵，再拆卡。",
     "网站内部 API 的 Cookie 会话和网页适配尚未调查。"
   ],
-  "current_stage": "S5",
-  "current_task": "S5-01",
-  "next_task": "S5-01",
-  "next_action": "开工 S5-01（APK 首次使用引导与本地秘密）：实现 Android Keystore 加密凭据存储、首次使用引导页、预设提供商与连接检测、信任模式开关及错误行动提示。",
+  "current_stage": "S8",
+  "current_task": "S8-01",
+  "next_task": "S8-01",
+  "next_action": "由维护对话按用户拍板结果完成 S8-01（写入 docs/coverage.md，加入 tbd 待确定状态，将 S5 后移并为第 1/2/3 块 MCP 能力拆卡），随后由推进对话直接实现 1、2、3。",
   "implementation_baseline": "已实现：公开 v0 高频 25 项 + 中频 19 项接口全覆盖（共 36 个带标准 ToolAnnotations 的 MCP 工具：条目搜索/详情含标签/按条件浏览、章节列表与单集详情、角色与人物搜索详情含中文名及关联、公开用户资料与角色人物收藏、目录浏览与管理、每日放送、本人收藏与进度读写、整部作品收藏修改、角色/人物/目录跨类型合并收藏），全部写入均走可读双语预览→确认（命令行/MCP 合并单弹窗+互斥锁或本地信任模式+提示注入降级）→执行闭环；Android 实验 APK（Chaquopy 共享 Python）；Agent 内部消息类型、工具循环、工具执行层、Anthropic 格式转换层、事件、会话层（取消、用户确认、信任模式、上下文压缩与限额兜底）与 20 例冻结评测 + 2 例真实 DeepSeek 压缩评测（2/2 通过）。未实现：产品化手机界面（S5）、OpenAI 格式转换层（S4-05）、FastAPI（S6）、LangGraph（S4-04）。",
-  "last_update_summary": "2026-11-30 用户确认 S5 手机端可交互 UI 原型方案，已归档至 docs/prototypes/s5-mobile-ui-prototype.html；下一步正式编写 S5-01 Android 代码。",
+  "last_update_summary": "2026-11-30 升级 5-Tab 完整客户端原型并清理临时文件；用户决定将 S5 后移，优先补齐成熟客户端 MCP（S8-01 第 1/2/3 块确定要做，第 4/5/6 块标为待确定）。",
   "next_session": {
     "goal": "S5-01 APK 首次使用引导与本地秘密",
     "timebox": "见 PLAN S5-01 卡",
