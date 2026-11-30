@@ -169,8 +169,9 @@ class AccountClient:
         subject = row.get("subject") or {}
         if not isinstance(subject, dict) or subject.get("id", subject_id) != subject_id:
             raise AccountReadError("收藏条目ID不一致")
+        subject_type = row.get("subject_type") if type(row.get("subject_type")) is int else subject.get("type")
         return cast(dict[str, Any], self._redact({
-            "subject_id": subject_id, "type": row["type"],
+            "subject_id": subject_id, "subject_type": subject_type, "type": row["type"],
             "name": subject.get("name_cn") or subject.get("name") or "",
             "ep_status": row.get("ep_status"), "vol_status": row.get("vol_status"),
             "comment": row.get("comment"), "rate": row.get("rate"),

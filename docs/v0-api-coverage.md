@@ -1,6 +1,6 @@
 # Bangumi 公开 v0 API 工具覆盖清单
 
-整理日期：2026-11-28。依据本地官方 OpenAPI 快照 `work/bangumi-v0.yaml`（共 55 个 v0 接口，另附已接入的旧版公开接口 `GET /calendar`，合计 56 个）。
+整理日期：2026-11-30。依据本地官方 OpenAPI 快照 `work/bangumi-v0.yaml`（共 55 个 v0 接口，另附已接入的旧版公开接口 `GET /calendar`，合计 56 个；现已接入高频 25 + 中频 19 = 44 个接口，对应 38 个 MCP 工具）。
 
 说明：`✅` 表示已接入业务层与工具；`⬜` 表示尚未接入。已实现工具的详细参数与返回字段见 [tools.md](tools.md)。
 
@@ -16,14 +16,14 @@
 | ✅ | 放送 | `GET /calendar`（非 v0 公开接口） | 每日放送表 → `get_calendar` |
 | ✅ | 章节 | `GET /v0/episodes` | 条目章节列表 → `get_episodes` |
 | ✅ | 用户 | `GET /v0/me` | 获取当前 Token 本人身份 → 内部身份绑定 |
-| ✅ | 收藏 | `GET /v0/users/{username}/collections` | 用户收藏列表 → `get_my_collections`（目前仅本人） |
-| ✅ | 收藏 | `GET /v0/users/{username}/collections/{subject_id}` | 用户单个条目收藏 → `get_my_collection`（目前仅本人） |
+| ✅ | 收藏 | `GET /v0/users/{username}/collections` | 用户收藏列表 → `get_my_collections`（本人） / `get_user_collections`（指定用户五类或全部） |
+| ✅ | 收藏 | `GET /v0/users/{username}/collections/{subject_id}` | 用户单个条目收藏 → `get_my_collection`（本人） / `get_user_collection`（指定用户收藏与评价） |
 | ✅ | 收藏 | `GET /v0/users/-/collections/{subject_id}/episodes` | 本人章节观看状态列表 → `get_my_episode_states` |
 | ✅ | 收藏 | `GET /v0/users/-/collections/-/episodes/{episode_id}` | 本人单集状态查询与写后读回 → 内部读回 |
 | ✅ | 收藏 | `PUT /v0/users/-/collections/-/episodes/{episode_id}` | 单集进度修改（支持未收藏/想看/看过/抛弃）→ `preview_episode_watched` / `preview_episode_change` + `execute_episode_plan` |
 | ✅ | 收藏 | `PATCH /v0/users/-/collections/{subject_id}/episodes` | 批量进度修改（支持未收藏/想看/看过/抛弃）→ `preview_watched_up_to` / `preview_episode_change` + `execute_episode_plan` |
-| ✅ | 收藏 | `POST /v0/users/-/collections/{subject_id}` | 新增或修改整部作品收藏 → `preview_subject_collection` + `execute_subject_collection_plan` |
-| ✅ | 收藏 | `PATCH /v0/users/-/collections/{subject_id}` | 局部字段更新整部作品收藏（由 `POST` 可选字段统一覆盖）→ `preview_subject_collection` + `execute_subject_collection_plan` |
+| ✅ | 收藏 | `POST /v0/users/-/collections/{subject_id}` | 新增或修改整部作品收藏（含书籍 `ep_status` / `vol_status` 话数卷数进度）→ `preview_subject_collection` + `execute_subject_collection_plan` |
+| ✅ | 收藏 | `PATCH /v0/users/-/collections/{subject_id}` | 局部字段更新整部作品收藏（含书籍话数卷数，由 `POST` 可选字段统一覆盖）→ `preview_subject_collection` + `execute_subject_collection_plan` |
 | ✅ | 条目 | `GET /v0/subjects` | 按条件浏览/筛选条目 → `browse_subjects` |
 | ✅ | 角色 | `POST /v0/search/characters` | 角色搜索 → `search_characters` |
 | ✅ | 角色 | `GET /v0/characters/{character_id}` | 角色详情 → `get_character` |

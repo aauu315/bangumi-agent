@@ -31,6 +31,8 @@ UNTRUSTED_ALWAYS_TOOLS: frozenset[str] = frozenset({
     "search_persons",
     "get_person",
     "get_user",
+    "get_user_collections",
+    "get_user_collection",
     "get_index",
     "get_index_subjects",
 })

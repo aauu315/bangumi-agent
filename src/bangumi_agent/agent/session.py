@@ -94,6 +94,17 @@ def _estimate_history_tokens(messages: list[Message]) -> int:
     return sum(_estimate_message_tokens(m) for m in messages)
 
 
+def _format_plan_approval_message(plan: dict[str, Any]) -> str:
+    if "items" in plan:
+        return approval_message(plan)
+    if "changes" in plan:
+        from ..subject_collection import collection_approval_message
+        return collection_approval_message(plan)
+    if "summary" in plan:
+        return str(plan["summary"])
+    return f"确认执行计划 {plan.get('plan_id', '')}？"
+
+
 class _ObservedModel:
     """Announces each request, compresses when due, counts tokens, and stops if still over limit."""
 
@@ -324,7 +335,7 @@ class AgentSession:
         if not isinstance(plan_id, str) or plan_id in self.pending_plans:
             return None
         try:
-            message = approval_message(self.plans.plan_for_approval(plan_id))
+            message = _format_plan_approval_message(self.plans.plan_for_approval(plan_id))
         except PlanError:
             return None
         if plan_id not in self._known_plan_ids:

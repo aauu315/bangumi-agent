@@ -60,6 +60,8 @@ TOOL_LABELS = {
     "get_person_subjects": "查看人物参与作品",
     "get_person_characters": "查看人物配音角色",
     "get_user": "查看用户公开资料",
+    "get_user_collections": "查看用户的条目收藏",
+    "get_user_collection": "查看用户对这部作品的收藏评价",
     "get_user_character_collections": "查看用户收藏的角色",
     "get_user_character_collection": "查看用户角色收藏状态",
     "get_user_person_collections": "查看用户收藏的人物",

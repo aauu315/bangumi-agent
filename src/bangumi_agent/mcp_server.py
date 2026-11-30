@@ -3,7 +3,8 @@
 from contextlib import contextmanager
 import threading
 import time
-from typing import Annotated
+from typing import Annotated, Any
+import weakref
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver import AcceptedElicitation, Context, Elicit, ElicitationResult, Resolve
@@ -13,7 +14,86 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from bangumi_agent import api_client
 
-mcp = MCPServer("Bangumi Agent")
+UNTRUSTED_TAINT_TTL_SECONDS = 300.0
+_TAINT_LOCK = threading.Lock()
+_direct_taint: weakref.WeakKeyDictionary[Any, float] = weakref.WeakKeyDictionary()
+_process_taint_at: float | None = None
+
+
+def _direct_dispatcher(ctx: Context[Any, Any] | None) -> Any | None:
+    """For in-memory Client(mcp), extract the per-Client DirectDispatcher so tests never bleed taint."""
+    if ctx is None or ctx.request_context is None:
+        return None
+    outbound = getattr(ctx.request_context.session, "_request_outbound", None)
+    inner = getattr(outbound, "_inner", outbound)
+    back_req = getattr(inner, "_back_request", None)
+    for cell in getattr(back_req, "__closure__", None) or ():
+        obj = cell.cell_contents
+        if type(obj).__name__ == "DirectDispatcher":
+            return obj
+    return None
+
+
+def _mark_session_tainted(ctx: Context[Any, Any] | None) -> None:
+    global _process_taint_at
+    if ctx is None or ctx.request_context is None:
+        return
+    now = time.monotonic()
+    dispatcher = _direct_dispatcher(ctx)
+    with _TAINT_LOCK:
+        if dispatcher is not None:
+            _direct_taint[dispatcher] = now
+        else:
+            _process_taint_at = now
+
+
+def _is_session_tainted(ctx: Context[Any, Any] | None) -> bool:
+    global _process_taint_at
+    if ctx is None or ctx.request_context is None:
+        return False
+    now = time.monotonic()
+    dispatcher = _direct_dispatcher(ctx)
+    with _TAINT_LOCK:
+        if dispatcher is not None:
+            ts = _direct_taint.get(dispatcher)
+            if ts is None:
+                return False
+            if now - ts >= UNTRUSTED_TAINT_TTL_SECONDS:
+                _direct_taint.pop(dispatcher, None)
+                return False
+            return True
+        if _process_taint_at is None:
+            return False
+        if now - _process_taint_at >= UNTRUSTED_TAINT_TTL_SECONDS:
+            _process_taint_at = None
+            return False
+        return True
+
+
+def _clear_session_taint(ctx: Context[Any, Any] | None) -> None:
+    global _process_taint_at
+    if ctx is None or ctx.request_context is None:
+        return
+    dispatcher = _direct_dispatcher(ctx)
+    with _TAINT_LOCK:
+        if dispatcher is not None:
+            _direct_taint.pop(dispatcher, None)
+        else:
+            _process_taint_at = None
+
+
+class _TaintAwareMCPServer(MCPServer):
+    async def call_tool(self, name: str, arguments: dict[str, Any], context: Context[Any, Any] | None = None):
+        result = await super().call_tool(name, arguments, context=context)
+        if context is not None and not getattr(result, "is_error", False):
+            from .approval_mode import is_untrusted_content_tool
+
+            if is_untrusted_content_tool(name, arguments):
+                _mark_session_tainted(context)
+        return result
+
+
+mcp = _TaintAwareMCPServer("Bangumi Agent")
 
 READ_ONLY_TOOL = ToolAnnotations(
     read_only_hint=True,
@@ -39,6 +119,10 @@ SubjectId = Annotated[int, Field(description="条目ID，来自搜索结果或�
 Offset = Annotated[int, Field(description="跳过的记录数，不是页码", ge=0)]
 EpisodeType = Annotated[int | None, Field(
     description="章节种类：0本篇、1特别篇、2 OP、3 ED、4预告宣传、5 MAD、6其他；null表示全部", ge=0, le=6)]
+OptionalSubjectType = Annotated[int | None, Field(
+    description="按条目类型筛选：1书籍、2动画、3音乐、4游戏、6三次元；不传为全部")]
+OptionalCollectionType = Annotated[int | None, Field(
+    description="按收藏状态筛选：1想看、2看过、3在看、4搁置、5抛弃；不传为全部", ge=1, le=5)]
 
 
 @mcp.tool(annotations=READ_ONLY_TOOL)
@@ -66,11 +150,11 @@ def search_subjects(
 def get_subject(subject_id: SubjectId) -> dict:
     """按 Bangumi 条目 ID 查询公开详情。
 
-    返回名称、类型、简介、日期、集数、评分、排名、图片、meta_tags（维基维护标签）、
-    tags（带计数的用户标签，最多前 20 个）和条目链接等字段；部分字段可能为空。
+    返回名称、类型、简介、日期、集数（eps）、书籍册数（volumes）、总章节数（total_episodes）、评分、排名、图片、
+    meta_tags（维基维护标签）、tags（带计数的用户标签，最多前 20 个）和条目链接等字段；部分字段可能为空。
     需要判断作品题材或筛选标签时，可结合 meta_tags、tags 与简介；若某条详情请求失败，
     应向用户如实说明该条目无法确认，不要猜测标签。
-    eps 和 total_episodes 是作品信息，不是本人的观看进度。
+    eps、volumes 和 total_episodes 是作品信息，不是本人的观看或阅读进度。
     本工具只读，无需账户凭据，不查询或修改个人收藏。
     条目不存在或请求失败时返回工具错误，不能当作查询成功。
     """
@@ -234,7 +318,7 @@ def _ask_user(plan_id: str, ctx: Context) -> Elicit[EpisodeApproval] | EpisodeAp
     from .approval_mode import decide_approval
     from .confirmation import approval_message
 
-    decision = decide_approval("progress_write", _approval_mode())
+    decision = decide_approval("progress_write", _approval_mode(), untrusted_content_seen=_is_session_tainted(ctx))
     if decision.decision == "allow":
         with _safe_tool_errors():
             _execution_service().plan_for_approval(plan_id)
@@ -248,13 +332,17 @@ def _ask_user(plan_id: str, ctx: Context) -> Elicit[EpisodeApproval] | EpisodeAp
     with _safe_tool_errors():
         plan = _execution_service().plan_for_approval(plan_id)
     _acquire_popup_slot(plan_id)
-    return Elicit(approval_message(plan), EpisodeApproval)
+    msg = approval_message(plan)
+    if decision.downgraded:
+        msg = f"【提示注入防护：本连接已读取外部内容，信任模式本次仍需你确认】\n{msg}"
+    return Elicit(msg, EpisodeApproval)
 
 
 @mcp.tool(annotations=EXECUTE_TOOL)
 def execute_episode_plan(
     plan_id: Annotated[str, Field(description="计划ID，来自preview_episode_watched")],
     answer: Annotated[ElicitationResult[EpisodeApproval], Resolve(_ask_user)],
+    ctx: Context,
 ) -> dict:
     """请用户确认并执行一份已创建的预览计划，把其中的章节改成计划里的目标状态。
 
@@ -272,12 +360,19 @@ def execute_episode_plan(
 
     _release_popup_slot(plan_id)
     mode = _approval_mode()
+    was_tainted = _is_session_tainted(ctx)
     if not (isinstance(answer, AcceptedElicitation) and answer.data.confirm):
         return {"plan_id": plan_id, "popup_result": answer.action, "write_attempted": False, "approval_mode": mode}
-    popup_result = "skipped_trust_mode" if decide_approval("progress_write", mode).decision == "allow" else "accept"
+    dec = decide_approval("progress_write", mode, untrusted_content_seen=was_tainted)
+    popup_result = "skipped_trust_mode" if dec.decision == "allow" else "accept"
+    if was_tainted:
+        _clear_session_taint(ctx)
     with _safe_tool_errors():
-        return {**_execution_service().approve_and_execute(plan_id), "popup_result": popup_result,
-                "write_attempted": True, "approval_mode": mode}
+        out = {**_execution_service().approve_and_execute(plan_id), "popup_result": popup_result,
+               "write_attempted": True, "approval_mode": mode}
+        if dec.downgraded:
+            out["downgraded_from_trust"] = True
+        return out
 
 
 def _public_read(read, *args) -> dict:
@@ -295,6 +390,17 @@ def _progress_preview():
 
     root = Path(__file__).resolve().parents[2]
     return ProgressPreview(_account_client(), PlanStore(root / "state/progress.sqlite3"))
+
+
+def _optional_token() -> str | None:
+    from pathlib import Path
+    from .settings import MissingTokenError, Settings
+
+    root = Path(__file__).resolve().parents[2]
+    try:
+        return Settings.from_token_file(root / ".secrets/bangumi-token.txt").require_token()
+    except (MissingTokenError, OSError):
+        return None
 
 
 def _account_client():
@@ -463,7 +569,7 @@ def _ask_user_collection(plan_id: str, ctx: Context) -> Elicit[EpisodeApproval] 
     from .approval_mode import decide_approval
     from .subject_collection import collection_approval_message
 
-    decision = decide_approval("progress_write", _approval_mode())
+    decision = decide_approval("progress_write", _approval_mode(), untrusted_content_seen=_is_session_tainted(ctx))
     if decision.decision == "allow":
         with _safe_tool_errors():
             _collection_execution_service().plan_for_approval(plan_id)
@@ -477,7 +583,10 @@ def _ask_user_collection(plan_id: str, ctx: Context) -> Elicit[EpisodeApproval] 
     with _safe_tool_errors():
         plan = _collection_execution_service().plan_for_approval(plan_id)
     _acquire_popup_slot(plan_id)
-    return Elicit(collection_approval_message(plan), EpisodeApproval)
+    msg = collection_approval_message(plan)
+    if decision.downgraded:
+        msg = f"【提示注入防护：本连接已读取外部内容，信任模式本次仍需你确认】\n{msg}"
+    return Elicit(msg, EpisodeApproval)
 
 
 CharacterId = Annotated[int, Field(description="角色ID，来自search_characters或get_subject_characters", gt=0)]
@@ -619,10 +728,13 @@ def preview_subject_collection(
     comment: Annotated[str | None, Field(description="短评内容（传空字符串可清空）；不改则不传")] = None,
     tags: Annotated[list[str] | None, Field(description="个人标签列表（每项不能含空格，传空列表可清空）；不改则不传")] = None,
     private: Annotated[bool | None, Field(description="是否仅自己可见；不改则不传")] = None,
+    ep_status: Annotated[int | None, Field(description="书籍已读话数（非负整数）；仅书籍条目 type=1 可用，动画等剧集请用章节进度工具", ge=0)] = None,
+    vol_status: Annotated[int | None, Field(description="书籍已读卷数/册数（非负整数）；仅书籍条目 type=1 可用", ge=0)] = None,
 ) -> dict:
-    """创建新增或修改整部作品收藏（状态、评分、短评、个人标签、私密）的本地草稿。
+    """创建新增或修改整部作品收藏（状态、评分、短评、个人标签、私密，以及书籍的话数/卷数进度）的本地草稿。
 
-    未传的字段保持原样不覆盖；修改单集或“看到第N集”请用章节进度工具，不要用本工具。
+    未传的字段保持原样不覆盖；ep_status 和 vol_status 仅限书籍条目（type=1），非书籍条目传入会被拒绝；
+    修改动画/三次元剧集单集或“看到第N集”请用章节进度工具，不要用本工具。
     本工具只读核对当前状态并写本地SQLite，不会修改Bangumi；执行用execute_subject_collection_plan。
     """
     with _safe_tool_errors():
@@ -633,6 +745,8 @@ def preview_subject_collection(
             comment=comment,
             tags=tags,
             private=private,
+            ep_status=ep_status,
+            vol_status=vol_status,
         )
         return {**plan, "remote_write_performed": False, "snapshot_only": True}
 
@@ -641,8 +755,9 @@ def preview_subject_collection(
 def execute_subject_collection_plan(
     plan_id: Annotated[str, Field(description="计划ID，来自preview_subject_collection")],
     answer: Annotated[ElicitationResult[EpisodeApproval], Resolve(_ask_user_collection)],
+    ctx: Context,
 ) -> dict:
-    """请用户确认并执行一份整部作品收藏修改草稿（状态、评分、短评、标签、私密）。
+    """请用户确认并执行一份整部作品收藏修改草稿（状态、评分、短评、标签、私密及书籍话数/卷数进度）。
 
     注意：一次只能执行一份计划，有多份计划时必须逐个顺序调用，禁止在同一回复里并行调用多个执行工具。
     默认模式下会让客户端弹窗显示具体修改，只有用户本人确认才会写入Bangumi；
@@ -653,12 +768,19 @@ def execute_subject_collection_plan(
 
     _release_popup_slot(plan_id)
     mode = _approval_mode()
+    was_tainted = _is_session_tainted(ctx)
     if not (isinstance(answer, AcceptedElicitation) and answer.data.confirm):
         return {"plan_id": plan_id, "popup_result": answer.action, "write_attempted": False, "approval_mode": mode}
-    popup_result = "skipped_trust_mode" if decide_approval("progress_write", mode).decision == "allow" else "accept"
+    dec = decide_approval("progress_write", mode, untrusted_content_seen=was_tainted)
+    popup_result = "skipped_trust_mode" if dec.decision == "allow" else "accept"
+    if was_tainted:
+        _clear_session_taint(ctx)
     with _safe_tool_errors():
-        return {**_collection_execution_service().approve_and_execute(plan_id), "popup_result": popup_result,
-                "write_attempted": True, "approval_mode": mode}
+        out = {**_collection_execution_service().approve_and_execute(plan_id), "popup_result": popup_result,
+               "write_attempted": True, "approval_mode": mode}
+        if dec.downgraded:
+            out["downgraded_from_trust"] = True
+        return out
 
 
 def _v0_action_preview():
@@ -719,7 +841,8 @@ def _ask_user_v0_action(
         return EpisodeApproval(confirm=True)
 
     mode = _approval_mode()
-    decisions = [decide_approval(p["operation_kind"], mode) for p in pending_plans]
+    was_tainted = _is_session_tainted(ctx)
+    decisions = [decide_approval(p["operation_kind"], mode, untrusted_content_seen=was_tainted) for p in pending_plans]
     for dec in decisions:
         if dec.decision == "deny":
             raise ToolError(dec.reason)
@@ -740,6 +863,8 @@ def _ask_user_v0_action(
         for idx, p in enumerate(pending_plans, 1):
             parts.append(f"\n【计划 {idx}】\n{p['summary']}")
         msg = "\n".join(parts)
+    if any(dec.downgraded for dec in decisions):
+        msg = f"【提示注入防护：本连接已读取外部内容，信任模式本次仍需你确认】\n{msg}"
     return Elicit(msg, EpisodeApproval)
 
 
@@ -767,6 +892,53 @@ def get_user(username: Username) -> dict:
     返回 id、username、nickname、user_group、sign 和 url。本工具只读，无需账户凭据。
     """
     return _public_read(api_client.get_user, username)
+
+
+@mcp.tool(annotations=READ_ONLY_TOOL)
+def get_user_collections(
+    username: Username,
+    subject_type: OptionalSubjectType = None,
+    collection_type: OptionalCollectionType = None,
+    limit: Annotated[int, Field(description="本次最多返回多少条", ge=1, le=50)] = 20,
+    offset: Offset = 0,
+    include_comment: Annotated[bool, Field(description="是否同时返回短评、评分、标签和私密标记；查看评价时打开")] = False,
+) -> dict:
+    """查询指定用户的五类条目公开收藏列表（书籍、动画、音乐、游戏、三次元或全部）。
+
+    查询当前登录本人的收藏列表请改用 get_my_collections（通过本机 Token 自动绑定身份，无需传 username）。
+    返回 username、total、limit、offset、complete、next_offset 和 data；data 每项含 subject_id、subject_type、type、
+    name、name_cn、ep_status、vol_status、updated_at 和 url，include_comment=true 时附加 comment、rate、tags、private。
+    本工具只读，无凭据可查公开收藏（若本机已配置 Token 会自动用作可选凭据）。
+    """
+    with _safe_tool_errors():
+        try:
+            return api_client.get_user_collections(
+                username,
+                subject_type=subject_type,
+                collection_type=collection_type,
+                limit=limit,
+                offset=offset,
+                include_comment=include_comment,
+                token=_optional_token(),
+            )
+        except api_client.BangumiApiError as exc:
+            raise ToolError(str(exc)) from None
+
+
+@mcp.tool(annotations=READ_ONLY_TOOL)
+def get_user_collection(username: Username, subject_id: SubjectId) -> dict:
+    """查询指定用户对单个条目的公开收藏状态、进度、评分与短评。
+
+    查询当前登录本人的单条收藏请改用 get_my_collection。
+    返回 username、subject_id、subject_type、type、name、name_cn、ep_status、vol_status、rate、comment、tags、
+    private、updated_at 和 url；用户不存在、未收藏或设为私密不可见时返回 404 工具错误。
+    本工具只读，无凭据可查公开收藏（若本机已配置 Token 会自动用作可选凭据）。
+    """
+    with _safe_tool_errors():
+        try:
+            return api_client.get_user_collection(username, subject_id, token=_optional_token())
+        except api_client.BangumiApiError as exc:
+            raise ToolError(str(exc)) from None
 
 
 @mcp.tool(annotations=READ_ONLY_TOOL)
@@ -893,6 +1065,7 @@ def preview_index_change(
 @mcp.tool(annotations=EXECUTE_TOOL)
 def execute_v0_action_plan(
     answer: Annotated[ElicitationResult[EpisodeApproval], Resolve(_ask_user_v0_action)],
+    ctx: Context,
     plan_id: Annotated[str | None, Field(description="单个计划 ID，来自 preview_entity_collect 或 preview_index_change")] = None,
     plan_ids: Annotated[list[str] | None, Field(description="多个计划 ID 列表；有多份草稿时请合并传入一次执行，只弹一个确认框")] = None,
 ) -> dict:
@@ -905,6 +1078,7 @@ def execute_v0_action_plan(
 
     ids = _normalize_v0_plan_ids(plan_id, plan_ids)
     mode = _approval_mode()
+    was_tainted = _is_session_tainted(ctx)
     with _safe_tool_errors():
         svc = _v0_action_execution_service()
         pending_ids = [pid for pid in ids if svc.get(pid)["status"] not in ("verified", "partial")]
@@ -914,34 +1088,45 @@ def execute_v0_action_plan(
         if not (isinstance(answer, AcceptedElicitation) and answer.data.confirm):
             return {"plan_ids": ids, "popup_result": answer.action, "write_attempted": False, "approval_mode": mode}
 
+        if was_tainted:
+            _clear_session_taint(ctx)
+
         executed: list[dict] = []
         any_write = False
+        any_downgraded = False
         for pid in ids:
             current = svc.get(pid)
             if current["status"] in ("verified", "partial"):
                 executed.append({**current, "replayed": True})
                 continue
-            popup_result = ("skipped_trust_mode"
-                            if decide_approval(current["operation_kind"], mode).decision == "allow"
-                            else "accept")
+            dec = decide_approval(current["operation_kind"], mode, untrusted_content_seen=was_tainted)
+            if dec.downgraded:
+                any_downgraded = True
+            popup_result = "skipped_trust_mode" if dec.decision == "allow" else "accept"
             done = svc.approve_and_execute(pid)
             any_write = True
             executed.append({**done, "popup_result": popup_result})
 
         if len(executed) == 1:
             single = executed[0]
-            return {
+            out = {
                 **single,
                 "popup_result": single.get("popup_result", "replayed"),
                 "write_attempted": any_write,
                 "approval_mode": mode,
             }
-        return {
+            if any_downgraded:
+                out["downgraded_from_trust"] = True
+            return out
+        out = {
             "plans": executed,
             "popup_result": executed[0].get("popup_result", "accept"),
             "write_attempted": any_write,
             "approval_mode": mode,
         }
+        if any_downgraded:
+            out["downgraded_from_trust"] = True
+        return out
 
 
 if __name__ == "__main__":

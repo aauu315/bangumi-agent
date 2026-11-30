@@ -7,25 +7,25 @@
   "product_objective": "通过AI Agent完成Bangumi网站各类工作；查询、收藏进度、日志、小组浏览与讨论等均属于核心范围，公开API覆盖不作为产品上限。",
   "model_support_objective": "长期支持多家主流模型提供商，逐家适配和验收；DeepSeek 是第一家，其他家需各自验证。",
   "roadmap_gaps": [
-    "确定要做的成熟客户端全功能 MCP（S8-04 公开 v0 尾项、S8-05～S8-06 /p1 只读、S8-07～S8-08 /p1 免 Turnstile 写入）已拆卡，代码尚未实现。",
+    "公开 v0 尾项（S8-04）已完成；确定要做的 /p1 全站社区与深度评价只读（S8-05～S8-06）及 /p1 免 Turnstile 个人社交/自管写入（S8-07～S8-08）待依次实现。",
     "需 Turnstile 人机验证与白名单的新建发布（S8-02/S8-03）、Wiki 维基历史/编辑/封面投票（S8-09）、官网未开放能力与本地增强扩展（S8-10）已识别并标为 tbd（待确定）。",
     "S5 5-Tab 本地 Android APK 已完成原型归档（docs/prototypes/s5-mobile-ui-prototype.html），排期移至 S8-04～S8-08 完成之后。"
   ],
   "current_stage": "S8",
-  "current_task": "S8-04",
-  "next_task": "S8-04",
-  "next_action": "由推进对话直接开始 S8-04（第 1 块：书籍 ep_status/vol_status 进度修改与指定用户五类条目收藏查询），随后依次推进 S8-05 → S8-06 → S8-07 → S8-08。",
-  "implementation_baseline": "已实现：公开 v0 高频 25 项 + 中频 19 项接口全覆盖（共 36 个带标准 ToolAnnotations 的 MCP 工具：条目搜索/详情含标签/按条件浏览、章节列表与单集详情、角色与人物搜索详情含中文名及关联、公开用户资料与角色人物收藏、目录浏览与管理、每日放送、本人收藏与进度读写、整部作品收藏修改、角色/人物/目录跨类型合并收藏），全部写入均走可读双语预览→确认（命令行/MCP 合并单弹窗+互斥锁或本地信任模式+提示注入降级）→执行闭环；S8-01 网站能力覆盖矩阵（docs/coverage.md）；Android 实验 APK（Chaquopy 共享 Python）与 5-Tab 完整 UI 原型（docs/prototypes/s5-mobile-ui-prototype.html）；Agent 内部消息类型、工具循环、工具执行层、Anthropic 格式转换层、事件、会话层（取消、用户确认、信任模式、上下文压缩与限额兜底）与 20 例冻结评测 + 2 例真实 DeepSeek 压缩评测（2/2 通过）。未实现：公开 v0 尾项与 /p1 全功能 MCP（S8-04～S8-08）、产品化手机界面（S5）、OpenAI 格式转换层（S4-05）、FastAPI（S6）、LangGraph（S4-04）。",
-  "last_update_summary": "2026-11-30 维护对话完成 S8-01（写入 docs/coverage.md），在 AGENTS.md/PLAN.md 补充 tbd 状态与原型存放约定，将 S5 后移至全功能 MCP 之后，拆出 S8-04～S8-08 产出卡并将 S8-02/S8-03/S8-09/S8-10 标为 tbd，S8-04 设为 ready。",
+  "current_task": "S8-05",
+  "next_task": "S8-05",
+  "next_action": "推进 S8-05（第 2 块前半：搭建独立 private_client.py 与 /p1 核心社区/深度评价只读工具），随后依次推进 S8-06 → S8-07 → S8-08。",
+  "implementation_baseline": "已实现：公开 v0 高频 25 项 + 中频 19 项 + 尾项全覆盖（共 38 个带标准 ToolAnnotations 的 MCP 工具：条目搜索/详情含标签与册数/按条件浏览、章节列表与单集详情、角色与人物搜索详情含中文名及关联、公开用户资料与五类条目/角色/人物收藏、目录浏览与管理、每日放送、本人收藏与进度读写、整部作品收藏及书籍话数/卷数修改、角色/人物/目录跨类型合并收藏），全部写入均走可读双语预览→确认（命令行/MCP 合并单弹窗+互斥锁或本地信任模式+连接级提示注入降级）→执行闭环；S8-01 网站能力覆盖矩阵（docs/coverage.md）；Android 实验 APK（Chaquopy 共享 Python）与 5-Tab 完整 UI 原型（docs/prototypes/s5-mobile-ui-prototype.html）；Agent 内部消息类型、工具循环、工具执行层、Anthropic 格式转换层、事件、会话层（取消、用户确认、信任模式、上下文压缩与限额兜底）与 20 例冻结评测 + 2 例真实 DeepSeek 压缩评测（2/2 通过）。未实现：/p1 全功能只读与免验证社交自管 MCP（S8-05～S8-08）、产品化手机界面（S5）、OpenAI 格式转换层（S4-05）、FastAPI（S6）、LangGraph（S4-04）。",
+  "last_update_summary": "2026-11-30 完成 S8-04（书籍 ep_status/vol_status 进度修改与指定用户五类条目收藏只读工具 get_user_collections/get_user_collection，MCP 工具扩充至 38 个，补齐 MCP 连接级外部内容污点降级，243 项测试与 pyright 0 报错通过），S8-05 设为 ready。",
   "next_session": {
-    "goal": "S8-04 补齐公开 v0 尾项（书籍话/卷进度修改与指定用户五类条目收藏查询）",
-    "timebox": "约 1–1.5 小时",
+    "goal": "S8-05 搭建 /p1 私有客户端与核心社区/评价只读工具（第 2 块前半）",
+    "timebox": "约 1.5–2 小时",
     "steps": [
-      "在 subject_collection.py、mcp_server.py 与 agent/tool_registry.py 为书籍条目（type==1）补齐 ep_status 与 vol_status 预览修改、强校验与写后读回核对",
-      "新增指定用户五类条目收藏列表（GET /v0/users/{username}/collections）与单条目收藏评价（GET /v0/users/{username}/collections/{subject_id}）只读工具并纳入 approval_mode.py 防注入污点列表",
-      "更新 docs/tools.md、docs/v0-api-coverage.md、tests/test_mcp_tools.py 与新单元测试，跑通全量 unittest 与 pyright"
+      "新建独立标准库模块 src/bangumi_agent/private_client.py 封装 https://next.bgm.tv/p1（可选本机 Bearer、禁 Cookie/禁重定向、Token 脱敏）",
+      "接入超展开聚合流、单集吐槽楼（窗口截断）、条目吐槽箱短评、长评列表、条目讨论版与楼层详情、条目 1~10 分分布/相似推荐/关联目录",
+      "将新增外部自由文本工具纳入 approval_mode.py 污点列表，更新 mcp_server.py、AGENT_TOOLS、TOOL_LABELS、docs/tools.md 与离线测试"
     ],
-    "stop_when": "按 PLAN S8-04 通过标准完成离线验证与收卡。"
+    "stop_when": "按 PLAN S8-05 通过标准完成离线验证与收卡。"
   },
   "known_blockers": [],
   "future_requirements": [
@@ -409,14 +409,17 @@
     },
     {
       "id": "S8-04",
-      "status": "ready",
-      "evidence": [],
+      "status": "done",
+      "evidence": [
+        "docs/LOG.md#s8-04",
+        "tests/test_s8_04_v0_tail.py"
+      ],
       "learning": "not_applicable",
       "blocker": null
     },
     {
       "id": "S8-05",
-      "status": "planned",
+      "status": "ready",
       "evidence": [],
       "learning": "not_applicable",
       "blocker": null

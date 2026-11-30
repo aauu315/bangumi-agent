@@ -1546,7 +1546,37 @@ Python AST语法检查通过；ID=0已实际在参数解析阶段被拒绝，没
 - 离线验证：`.venv\Scripts\python.exe -m unittest discover -s tests` 236 项通过，`.venv\Scripts\pyright.exe`（及 `uv run pyright`）0 报错；`PROJECT_STATUS.json` JSON 格式与任务集合校验通过。
 - 未验证范围：本轮未向 `/p1` 或 `v0` 发送新的真实 HTTP 请求，也未开始 `S8-04～S8-08` 代码编写。
 
+## S8-04
+
+### 2026-11-30 · 补齐公开 v0 尾项（书籍进度修改与指定用户五类条目收藏查询）
+
+结论：`S8-04`（产出卡）完成并标为 `done`，`learning` 记 `not_applicable`；下一步进入 `S8-05`（`ready`）。
+
+| 疑问或错误 | 原因 | 怎样修正 | 证据 |
+|---|---|---|---|
+| 已收藏条目在 `SubjectCollectionPreview.create` 中如何拦截非书籍传入 `ep_status` / `vol_status`？ | 原 `AccountClient.get_my_collection` 未投影 `subject_type`，且未收藏条目尚无收藏快照 | 在 `get_my_collection` 补上 `subject_type`；预览创建时若含 `ep_status`/`vol_status`，优先读快照 `subject_type`，缺失或未收藏时回退调 `subject_lookup` 核实 `type == 1`，否则抛 `ValueError` | `account_client.py`、`subject_collection.py`、`tests/test_s8_04_v0_tail.py` |
+| 独立 Agent `AgentSession` 在信任模式下对 `preview_subject_collection` 降级确认时怎样生成消息？ | 原 `session.py` 的 `note_preview` 直接调用只认章节 `items` 的 `confirmation.approval_message` | 新增 `_format_plan_approval_message` 按计划结构分发（章节 `items` / 条目收藏 `changes` / 通用 `summary`），并为 `SubjectCollectionExecutionService` 补齐 `get()` | `agent/session.py`、`subject_collection.py` |
+| MCP 内存测试客户端 `Client(mcp)` 连续两次 `call_tool` 时为何连接污点最初没传到第二次调用？ | MCP Python SDK 2.3.0 的 `DirectDispatcher` 每次请求新建 `ServerSession`，按 `id(session)` 记录无法跨请求保持同一客户端连接 | 改为从 `DirectDispatcher` 提取客户端连接实例存入 `WeakKeyDictionary`（stdio 进程级回退为单连接时间戳），既保证同一客户端会话跨工具调用共享污点，又避免不同测试用例串污点 | `mcp_server.py`、`tests/test_s8_04_v0_tail.py` |
+
+问答记录：
+- 助手向用户报到并确认分工与连续开发顺序（第 1 块 `S8-04` → 第 2 块 `S8-05`/`S8-06` → 第 3 块 `S8-07`/`S8-08`）；待维护对话提交拆卡后，用户回复“开始”，助手读取最新 `PROJECT_STATUS.json` 推进 `S8-04`。
+
+改动产物与验证：
+- 修改：`src/bangumi_agent/subject_collection.py`、`src/bangumi_agent/account_client.py`、`src/bangumi_agent/api_client.py`、`src/bangumi_agent/approval_mode.py`、`src/bangumi_agent/mcp_server.py`、`src/bangumi_agent/agent/session.py`、`src/bangumi_agent/agent/tool_registry.py`、`src/bangumi_agent/agent/events.py`、`docs/tools.md`、`docs/v0-api-coverage.md`、`tests/test_mcp_tools.py`。
+- 新增：`tests/test_s8_04_v0_tail.py`（7 个测试方法，含多组 `subTest`）。
+- 变异检查：临时从 `UNTRUSTED_ALWAYS_TOOLS` 移除 `get_user_collection` 后，`BookProgressPlanTest`（信任模式发生未降级写入）与 `UserSubjectCollectionsReadTest`（污点断言）双双失败，恢复后通过。
+- 验证命令与结果：
+  - `.venv\Scripts\python.exe -m unittest discover -s tests`：243 项全部通过（OK）。
+  - `.venv\Scripts\pyright.exe` 与 `uv --no-cache run --offline pyright`：0 errors, 0 warnings, 0 informations。
+- 未验证范围：本轮全部为离线夹具与进程内/stdio 协议测试，未发送真实 Bangumi 网络请求，未对真实账号书籍收藏执行线上写入，也未在桌面客户端或 Android 真机上做手工联调。
+
 ## 开发流水
+
+## 2026-11-30 · S8-04 完成（公开 v0 尾项：书籍话/卷进度修改与指定用户五类条目收藏查询）
+
+- 扩展 `subject_collection.py` 与 `preview_subject_collection` 支持书籍条目（强校验 `type == 1`）的 `ep_status`（话数）与 `vol_status`（卷数）预览、弹窗前后对比摘要、局部更新与写后读回核对；`get_subject` 补充 `volumes` 字段，`account_client.get_my_collection` 补充 `subject_type`。
+- 在 `api_client.py` 与 `mcp_server.py` 新增 `get_user_collections`（支持五类或全部、状态筛选、分页与可选本机 Bearer 脱敏禁重定向）和 `get_user_collection`（共 38 个 MCP 工具），同步 `AGENT_TOOLS`、`TOOL_LABELS`、`docs/tools.md` 与 `docs/v0-api-coverage.md`，并将两只新工具纳入 `approval_mode.py` 污点列表，补齐 `mcp_server.py` 连接级外部内容污点降级。
+- 新增 `tests/test_s8_04_v0_tail.py` 并完成变异检查，243 项单元测试与 `pyright` 全部 0 报错通过；`S8-04` 标 `done`，下一步 `S8-05`（`ready`）。详见 S8-04 节。
 
 ## 2026-11-30 · 完成 S8-01 覆盖矩阵、补充 tbd 状态与原型约定、S5 后移并拆出 S8-04～S8-10（维护对话）
 

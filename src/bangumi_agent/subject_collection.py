@@ -1,7 +1,8 @@
-"""S3-09 subject-level collection modifications: preview, SQLite store, writer, and execution.
+"""S3-09 / S8-04 subject-level collection modifications: preview, SQLite store, writer, and execution.
 
 Modifies a whole subject's collection status (wish/collect/doing/on_hold/dropped), rating (0-10),
-comment, personal tags, and private flag via POST /v0/users/-/collections/{subject_id}.
+comment, personal tags, private flag, and (for book subjects type==1 only) ep_status / vol_status
+via POST /v0/users/-/collections/{subject_id}.
 Follows the same safety state machine as episode plans: preview -> explicit confirmation (or local
 trust mode with untrusted-content downgrade) -> conflict check -> single write -> read-back verify.
 """
@@ -68,6 +69,8 @@ def _validate_changes(
     comment: str | None = None,
     tags: list[str] | None = None,
     private: bool | None = None,
+    ep_status: int | None = None,
+    vol_status: int | None = None,
 ) -> dict[str, Any]:
     changes: dict[str, Any] = {}
     if collection_type is not None:
@@ -96,8 +99,18 @@ def _validate_changes(
         if type(private) is not bool:
             raise ValueError("private 必须是布尔值")
         changes["private"] = private
+    if ep_status is not None:
+        if type(ep_status) is not int or ep_status < 0:
+            raise ValueError("ep_status 必须是非负整数（仅用于书籍话数进度）")
+        changes["ep_status"] = ep_status
+    if vol_status is not None:
+        if type(vol_status) is not int or vol_status < 0:
+            raise ValueError("vol_status 必须是非负整数（仅用于书籍卷数进度）")
+        changes["vol_status"] = vol_status
     if not changes:
-        raise ValueError("至少需要提供一项要修改的内容（collection_type、rate、comment、tags 或 private）")
+        raise ValueError(
+            "至少需要提供一项要修改的内容（collection_type、rate、comment、tags、private、ep_status 或 vol_status）"
+        )
     return changes
 
 
@@ -112,7 +125,15 @@ def _snapshot_collection(raw: dict[str, Any] | None) -> dict[str, Any] | None:
         "comment": raw.get("comment") or "",
         "tags": tags,
         "private": bool(raw.get("private", False)),
+        "ep_status": raw.get("ep_status") if type(raw.get("ep_status")) is int else 0,
+        "vol_status": raw.get("vol_status") if type(raw.get("vol_status")) is int else 0,
     }
+
+
+def _same_snapshot(current: dict[str, Any] | None, before: dict[str, Any] | None) -> bool:
+    if current is None or before is None:
+        return current is before
+    return all(current.get(key) == value for key, value in before.items())
 
 
 def _matches_changes(current: dict[str, Any] | None, changes: dict[str, Any]) -> bool:
@@ -127,6 +148,10 @@ def _matches_changes(current: dict[str, Any] | None, changes: dict[str, Any]) ->
                 return False
         elif key == "private":
             if bool(current.get("private", False)) != bool(expected):
+                return False
+        elif key in ("ep_status", "vol_status"):
+            val = current.get(key)
+            if (val if type(val) is int else 0) != expected:
                 return False
         else:
             if current.get(key) != expected:
@@ -150,8 +175,18 @@ def collection_approval_message(plan: dict[str, Any]) -> str:
         "comment": lambda v: "（空）" if not v else repr(v),
         "tags": lambda v: "（无）" if not v else "、".join(v),
         "private": lambda v: "仅自己可见" if v else "公开",
+        "ep_status": lambda v: f"{0 if v is None else v}话",
+        "vol_status": lambda v: f"{0 if v is None else v}卷",
     }
-    names = {"type": "收藏状态", "rate": "评分", "comment": "短评", "tags": "个人标签", "private": "可见性"}
+    names = {
+        "type": "收藏状态",
+        "rate": "评分",
+        "comment": "短评",
+        "tags": "个人标签",
+        "private": "可见性",
+        "ep_status": "话数进度",
+        "vol_status": "卷数进度",
+    }
     for key, after_val in changes.items():
         before_val = None if before is None else before.get(key)
         fmt = field_labels[key]
@@ -270,13 +305,21 @@ class SubjectCollectionPreview:
         comment: str | None = None,
         tags: list[str] | None = None,
         private: bool | None = None,
+        ep_status: int | None = None,
+        vol_status: int | None = None,
         ttl_seconds: int = DEFAULT_TTL_SECONDS,
     ) -> dict[str, Any]:
         _positive(subject_id, "subject_id")
         if type(ttl_seconds) is not int or not 60 <= ttl_seconds <= 3600:
             raise ValueError("ttl_seconds 必须是 60 到 3600 的整数")
         changes = _validate_changes(
-            collection_type=collection_type, rate=rate, comment=comment, tags=tags, private=private
+            collection_type=collection_type,
+            rate=rate,
+            comment=comment,
+            tags=tags,
+            private=private,
+            ep_status=ep_status,
+            vol_status=vol_status,
         )
         account_id = self.reader.get_me()["id"]
         current_raw: dict[str, Any] | None = None
@@ -285,15 +328,31 @@ class SubjectCollectionPreview:
         except AccountReadError as exc:
             if exc.status != 404:
                 raise
+
+        fetched_subject: dict[str, Any] | None = None
+        if "ep_status" in changes or "vol_status" in changes:
+            subject_type = current_raw.get("subject_type") if current_raw is not None else None
+            if type(subject_type) is not int:
+                try:
+                    fetched_subject = self.subject_lookup(subject_id)
+                except BangumiApiError as exc:
+                    raise AccountReadError(f"无法核实条目 {subject_id}：{exc}") from None
+                subject_type = fetched_subject.get("type")
+            if subject_type != 1:
+                raise ValueError(
+                    "ep_status 和 vol_status 仅可用于书籍条目（type=1）；动画、三次元等剧集进度请使用章节进度工具"
+                )
+
         before = _snapshot_collection(current_raw)
         if before is not None:
             subject_name = current_raw.get("name_cn") or current_raw.get("name") or f"条目 {subject_id}"  # type: ignore[union-attr]
         else:
-            try:
-                subject = self.subject_lookup(subject_id)
-            except BangumiApiError as exc:
-                raise AccountReadError(f"无法核实条目 {subject_id}：{exc}") from None
-            subject_name = subject.get("name_cn") or subject.get("name") or f"条目 {subject_id}"
+            if fetched_subject is None:
+                try:
+                    fetched_subject = self.subject_lookup(subject_id)
+                except BangumiApiError as exc:
+                    raise AccountReadError(f"无法核实条目 {subject_id}：{exc}") from None
+            subject_name = fetched_subject.get("name_cn") or fetched_subject.get("name") or f"条目 {subject_id}"
 
         if _matches_changes(before, changes):
             raise ValueError("该条目的收藏信息已经是目标状态，无需修改")
@@ -402,6 +461,10 @@ class SubjectCollectionExecutionService:
             )
             raise PlanError("计划已过期；请重新读取网站状态并创建新草稿")
 
+    def get(self, plan_id: str) -> dict[str, Any]:
+        """Return stored plan regardless of status (satisfies AgentSession PlanService)."""
+        return self._load(plan_id)[1]
+
     def plan_for_approval(self, plan_id: str) -> dict[str, Any]:
         account_id, plan, now = self._load(plan_id)
         if plan["status"] not in ("draft", "approved"):
@@ -440,7 +503,7 @@ class SubjectCollectionExecutionService:
 
         # Re-read before writing to catch conflicts.
         current = self._read_current(plan["subject_id"])
-        if current != plan["before"]:
+        if not _same_snapshot(current, plan["before"]):
             self.store.transition(plan_id, account_id=account_id, from_status="approved",
                                   to_status="rejected", now=now, detail="网站收藏状态已改变，未执行")
             return self.store.get_plan(plan_id, account_id=account_id)

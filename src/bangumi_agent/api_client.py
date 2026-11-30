@@ -2,9 +2,10 @@
 
 import json
 from datetime import datetime
+from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 BASE_URL = "https://api.bgm.tv"
 USER_AGENT = "aauu315-bangumi-agent/0.1 (https://github.com/aauu315)"
@@ -15,11 +16,30 @@ class BangumiApiError(Exception):
     """A request failed or Bangumi returned an unexpected response."""
 
 
-def _request_any(path: str, *, body: dict | None = None):
-    payload =None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
+class _NoAuthRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise BangumiApiError("携带可选凭据的请求发生重定向，已停止转发")
+
+
+def _redact_token(value: Any, token: str | None) -> Any:
+    if not token:
+        return value
+    if isinstance(value, str):
+        return value.replace(token, "[REDACTED]")
+    if isinstance(value, list):
+        return [_redact_token(v, token) for v in value]
+    if isinstance(value, dict):
+        return {k: _redact_token(v, token) for k, v in value.items()}
+    return value
+
+
+def _request_any(path: str, *, body: dict | None = None, token: str | None = None):
+    payload = None if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
     headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
     if payload is not None:
         headers["Content-Type"] = "application/json"
+    if token:
+        headers["Authorization"] = "Bearer " + token
     request = Request(
         BASE_URL + path,
         data=payload,
@@ -27,21 +47,37 @@ def _request_any(path: str, *, body: dict | None = None):
         method="POST" if payload is not None else "GET",
     )
     try:
-        with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
-            if response.status != 200:
-                raise BangumiApiError(f"Bangumi 返回 HTTP {response.status}")
-            result = json.load(response)
+        if token:
+            with build_opener(_NoAuthRedirect()).open(request, timeout=TIMEOUT_SECONDS) as response:
+                if response.status != 200:
+                    raise BangumiApiError(f"Bangumi 返回 HTTP {response.status}")
+                result = json.load(response)
+        else:
+            with urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+                if response.status != 200:
+                    raise BangumiApiError(f"Bangumi 返回 HTTP {response.status}")
+                result = json.load(response)
     except HTTPError as exc:
-        raise BangumiApiError(f"Bangumi 返回 HTTP {exc.code}") from exc
+        code = exc.code
+        exc.close()
+        if token:
+            raise BangumiApiError(f"Bangumi 返回 HTTP {code}") from None
+        raise BangumiApiError(f"Bangumi 返回 HTTP {code}") from exc
+    except BangumiApiError:
+        raise
     except (URLError, TimeoutError, OSError) as exc:
+        if token:
+            raise BangumiApiError("连接 Bangumi 失败或超时") from None
         raise BangumiApiError("连接 Bangumi 失败或超时") from exc
     except (UnicodeError, json.JSONDecodeError) as exc:
+        if token:
+            raise BangumiApiError("Bangumi 返回的内容不是有效 JSON") from None
         raise BangumiApiError("Bangumi 返回的内容不是有效 JSON") from exc
-    return result
+    return _redact_token(result, token)
 
 
-def _request_json(path: str, *, body: dict | None = None) -> dict:
-    result = _request_any(path, body=body)
+def _request_json(path: str, *, body: dict | None = None, token: str | None = None) -> dict:
+    result = _request_any(path, body=body, token=token)
     if not isinstance(result, dict):
         raise BangumiApiError("Bangumi 返回的数据格式不符合预期")
     return result
@@ -153,7 +189,10 @@ def get_subject(subject_id: int) -> dict:
     item = _request_json(f"/v0/subjects/{subject_id}")
     if item.get("id") != subject_id or not isinstance(item.get("name"), str) or not item["name"]:
         raise BangumiApiError("详情响应中的条目 ID 或名称不符合预期")
-    fields = ("id", "name", "name_cn", "type", "summary", "date", "eps", "total_episodes", "rating", "rank", "images")
+    fields = (
+        "id", "name", "name_cn", "type", "summary", "date",
+        "eps", "volumes", "total_episodes", "rating", "rank", "images",
+    )
     return {
         **{key: item.get(key) for key in fields},
         "meta_tags": _normalize_meta_tags(item.get("meta_tags")),
@@ -626,6 +665,134 @@ def get_user(username: str) -> dict:
         "user_group": item.get("user_group"),
         "sign": item.get("sign"),
         "url": f"https://bgm.tv/user/{item['username']}",
+    }
+
+
+def get_user_collections(
+    username: str,
+    subject_type: int | None = None,
+    collection_type: int | None = None,
+    limit: int = 20,
+    offset: int = 0,
+    include_comment: bool = False,
+    *,
+    token: str | None = None,
+) -> dict[str, Any]:
+    """查询指定用户的五类条目收藏列表（GET /v0/users/{username}/collections）。"""
+    name = _username(username)
+    if name == "-":
+        raise ValueError("username 不能为 '-'；查询当前登录本人的收藏请使用 get_my_collections")
+    if subject_type is not None and (type(subject_type) is not int or subject_type not in (1, 2, 3, 4, 6)):
+        raise ValueError("subject_type 必须是 1书籍、2动画、3音乐、4游戏、6三次元之一，或不传表示全部")
+    if collection_type is not None and (type(collection_type) is not int or collection_type not in (1, 2, 3, 4, 5)):
+        raise ValueError("collection_type 必须是 1想看、2看过、3在看、4搁置、5抛弃之一，或不传表示全部")
+    if type(limit) is not int or not 1 <= limit <= 50:
+        raise ValueError("limit 必须是 1 到 50 的整数")
+    if type(offset) is not int or offset < 0:
+        raise ValueError("offset 必须是非负整数")
+
+    params: dict[str, object] = {"limit": limit, "offset": offset}
+    if subject_type is not None:
+        params["subject_type"] = subject_type
+    if collection_type is not None:
+        params["type"] = collection_type
+    path = f"/v0/users/{quote(name, safe='')}/collections?" + urlencode(params)
+    result = _request_json(path, token=token) if token else _request_json(path)
+
+    total = result.get("total")
+    rows = result.get("data")
+    if type(total) is not int or total < 0 or not isinstance(rows, list) or len(rows) > limit:
+        raise BangumiApiError("用户收藏列表响应缺少有效 total/data，或超过请求上限")
+
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise BangumiApiError("用户收藏列表包含无效记录")
+        sid = row.get("subject_id")
+        if type(sid) is not int or sid <= 0:
+            raise BangumiApiError("用户收藏记录缺少有效 subject_id")
+        row_stype = row.get("subject_type")
+        row_ctype = row.get("type")
+        if subject_type is not None and row_stype is not None and row_stype != subject_type:
+            raise BangumiApiError("用户收藏记录条目类型与请求筛选不一致")
+        if collection_type is not None and row_ctype is not None and row_ctype != collection_type:
+            raise BangumiApiError("用户收藏记录收藏状态与请求筛选不一致")
+        raw_subject = row.get("subject")
+        subject: dict[str, Any] = raw_subject if isinstance(raw_subject, dict) else {}
+        item: dict[str, Any] = {
+            "subject_id": sid,
+            "subject_type": row_stype if row_stype is not None else subject.get("type"),
+            "type": row_ctype,
+            "name": subject.get("name"),
+            "name_cn": subject.get("name_cn"),
+            "ep_status": row.get("ep_status"),
+            "vol_status": row.get("vol_status"),
+            "updated_at": row.get("updated_at"),
+            "url": f"https://bgm.tv/subject/{sid}",
+        }
+        if include_comment:
+            raw_tags = row.get("tags")
+            item.update(
+                comment=row.get("comment"),
+                rate=row.get("rate"),
+                tags=[t for t in raw_tags if isinstance(t, str)] if isinstance(raw_tags, list) else [],
+                private=row.get("private"),
+            )
+        items.append(item)
+
+    next_offset = offset + len(items)
+    complete = next_offset >= total
+    if not items and not complete:
+        raise BangumiApiError("分页提前返回空页，不能当作已读取全部数据")
+    return {
+        "username": name,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "complete": complete,
+        "next_offset": None if complete else next_offset,
+        "data": items,
+    }
+
+
+def get_user_collection(
+    username: str,
+    subject_id: int,
+    *,
+    token: str | None = None,
+) -> dict[str, Any]:
+    """查询指定用户对单个条目的收藏状态与评价（GET /v0/users/{username}/collections/{subject_id}）。"""
+    name = _username(username)
+    if name == "-":
+        raise ValueError("username 不能为 '-'；查询当前登录本人的单条收藏请使用 get_my_collection")
+    _positive_id(subject_id, "subject_id")
+    path = f"/v0/users/{quote(name, safe='')}/collections/{subject_id}"
+    row = _request_json(path, token=token) if token else _request_json(path)
+    if (
+        type(row.get("subject_id")) is not int
+        or row["subject_id"] != subject_id
+        or type(row.get("type")) is not int
+        or row["type"] not in (1, 2, 3, 4, 5)
+    ):
+        raise BangumiApiError("未获得目标条目的有效收藏记录")
+    raw_subject = row.get("subject")
+    subject: dict[str, Any] = raw_subject if isinstance(raw_subject, dict) else {}
+    raw_tags = row.get("tags")
+    return {
+        "username": name,
+        "subject_id": subject_id,
+        "subject_type": row.get("subject_type") if row.get("subject_type") is not None else subject.get("type"),
+        "type": row["type"],
+        "name": subject.get("name"),
+        "name_cn": subject.get("name_cn"),
+        "ep_status": row.get("ep_status"),
+        "vol_status": row.get("vol_status"),
+        "rate": row.get("rate"),
+        "comment": row.get("comment"),
+        "tags": [t for t in raw_tags if isinstance(t, str)] if isinstance(raw_tags, list) else [],
+        "private": row.get("private"),
+        "updated_at": row.get("updated_at"),
+        "url": f"https://bgm.tv/subject/{subject_id}",
     }
 
 
